@@ -2,17 +2,17 @@
 
 ## Project Title
 
-AI Smart Personal Planner — Intelligent Task and Time Management Agent
+AI Smart Personal Planner - Autonomous Task and Time Management Agent
 
 ## Problem Description
 
-Many people have difficulties managing their time and daily responsibilities. Students have assignments and exams, employees have work deadlines, and other users have personal and household tasks.
+Many people have difficulties managing their time and daily responsibilities. Students have assignments and exams, employees have work deadlines, and other users have personal tasks.
 
 It can be difficult to organize multiple tasks, choose priorities, and find enough free time.
 
-My project aims to develop an AI-powered personal planner that helps users organize tasks, manage deadlines, and create personalized daily and weekly schedules.
+My project aims to develop an AI-powered personal planner that helps users organize tasks, manage deadlines, and create personalized schedules.
 
-The AI agent will analyze tasks, deadlines, priorities, and available time to create realistic plans. It will also help users update their schedules when plans change.
+Unlike a basic chatbot, the application will work as an autonomous AI agent. It will be able to break larger goals into smaller steps, use tools to manage tasks, check its progress, and adjust its plan when problems occur.
 
 ## Target Users
 
@@ -23,238 +23,277 @@ The AI agent will analyze tasks, deadlines, priorities, and available time to cr
 
 ## Selected Difficulty
 
-C — Intermediate
+A — Advanced
 
-The application will use an LLM agent that selects and executes tools to manage tasks, check deadlines, find available time, and create personalized schedules.
+The application will use an AI agent that can plan and complete tasks step by step. It will use different tools, remember what it has already done, check the results, and change its plan if something goes wrong. The agent will work with the user's tasks, deadlines, and free time to create and manage schedules.
 
 ## Expected Functionality
 
-1. **AI Chat:** Users can communicate with the planner using natural language.
-2. **Task Management:** Users can add, view, update, and complete tasks.
-3. **Deadline Management:** The application stores deadlines and identifies urgent tasks.
-4. **Free Time Management:** Users can enter their available time and existing commitments.
-5. **Priority Analysis:** The system prioritizes tasks based on deadlines, importance, and estimated duration.
-6. **Smart Planning:** The AI creates daily and weekly schedules.
-7. **Schedule Updates:** Users can request changes to their plans.
-8. **Progress Tracking:** The application tracks completed and pending tasks.
+1. **AI Chat:** Users can communicate with the planner using normal language.
+2. **Task Management:** Users can add, view, update, complete, and delete tasks.
+3. **Deadline Management:** The system can check task deadlines and find urgent tasks.
+4. **Free Time Management:** The planner can find free time based on the user's schedule.
+5. **Priority Management:** The AI can help users decide which tasks are more important.
+6. **Smart Planning:** The AI can create daily and weekly schedules.
+7. **Autonomous Actions:** The AI can complete several related actions by using different tools.
+8. **Progress Tracking:** The agent can check completed and unfinished tasks.
+9. **Plan Updates and adaptation:** The agent can update the schedule when the user's plans change, find another available time, and suggest a new plan.
+10. **Execution Control:** The agent can track its actions and stop when the goal is completed or when a limit is reached.
 
 ## Proposed Functions
 
 ### 1. add_task()
 
-- **Purpose:** Add a new task to the system.
-- **Input:** Task title, category, deadline, priority, and estimated duration.
-- **Output:** Created task ID and confirmation.
+- **Purpose:** Add a new task to the database.
+- **Input:** Title, category, deadline, priority, and duration.
+- **Output:** Task ID and confirmation.
 - **Dependencies:** Python and SQLite.
 
-### 2. get_deadlines()
+### 2. get_tasks()
 
-- **Purpose:** Retrieve tasks with upcoming deadlines.
-- **Input:** User ID and optional date range.
-- **Output:** List of tasks and their deadlines.
+- **Purpose:** Get all saved tasks.
+- **Input:** Optional task filters.
+- **Output:** List of tasks.
 - **Dependencies:** Python and SQLite.
 
-### 3. check_free_time()
+### 3. complete_task()
 
-- **Purpose:** Find available time slots in the user's schedule.
-- **Input:** User ID, date range, and daily availability.
-- **Output:** List of available time slots.
-- **Dependencies:** Python, datetime, and SQLite.
-
-### 4. create_plan()
-
-- **Purpose:** Create a personalized schedule based on tasks and free time.
-- **Input:** Tasks, deadlines, priorities, estimated durations, and available time slots.
-- **Output:** A structured daily or weekly plan.
-- **Dependencies:** Python, LLM API, and validated scheduling logic.
-
-### 5. update_task()
-
-- **Purpose:** Change task information or completion status.
-- **Input:** Task ID and updated fields.
-- **Output:** Updated task information or an error message.
+- **Purpose:** Mark a task as completed.
+- **Input:** Task ID.
+- **Output:** Success or failure.
 - **Dependencies:** Python and SQLite.
 
-### 6. get_progress()
+### 4. update_priority()
 
-- **Purpose:** Calculate and display task completion progress.
-- **Input:** User ID and optional date range.
-- **Output:** Completed tasks, pending tasks, and completion percentage.
+- **Purpose:** Change the priority of a task.
+- **Input:** Task ID and new priority.
+- **Output:** Update result.
 - **Dependencies:** Python and SQLite.
 
-### 7. save_plan()
+### 5. check_free_time()
 
-- **Purpose:** Save a generated schedule.
-- **Input:** User ID and validated plan.
-- **Output:** Saved plan ID and confirmation.
+- **Purpose:** Find free time in the user's schedule.
+- **Input:** Existing tasks and available hours.
+- **Output:** Available time slots.
+- **Dependencies:** Python and datetime.
+
+### 6. create_plan()
+
+- **Purpose:** Create a study or work schedule.
+- **Input:** Tasks, deadlines, priorities, and free time.
+- **Output:** Daily or weekly plan.
+- **Dependencies:** Python and AI model.
+
+### 7. get_progress()
+
+- **Purpose:** Check how many tasks are completed and how many are still pending.
+- **Input:** Saved tasks.
+- **Output:** Progress information.
 - **Dependencies:** Python and SQLite.
 
-### 8. process_message()
+### 8. manage_agent_state()
 
-- **Purpose:** Process user messages and coordinate the AI agent.
-- **Input:** User message and conversation context.
-- **Output:** AI response and optional tool execution results.
-- **Dependencies:** OpenAI API, Python, and agent tools.
+- **Purpose:** Save the current state of the agent.
+- **Input:** Current goal, completed steps, and pending steps.
+- **Output:** Updated agent state.
+- **Dependencies:** Python.
+
+### 9. execute_plan()
+
+- **Purpose:** Organize and execute several steps to complete a user's goal.
+- **Input:** User request and current agent state.
+- **Output:** Execution results and final status.
+- **Dependencies:** Python, AI model, and agent tools.
+
+### 10. reschedule_tasks()
+
+- **Purpose:** Change the schedule when the user's plans change.
+- **Input:** Current tasks, unavailable time, and available time slots.
+- **Output:** Updated schedule.
+- **Dependencies:** Python, SQLite, and datetime.
+
+The agent checks the current schedule, finds another free time, and suggests a new plan. It saves the changes after the user's approval.
 
 ## Proposed Agent Tools
 
-The following functions will be exposed as LLM-callable tools:
+The AI agent will use the following tools:
 
 **Tool 1: add_task**
 
-Allows the AI agent to create tasks from natural language requests.
+Adds new tasks to the database.
 
-**Tool 2: get_deadlines**
+**Tool 2: get_tasks**
 
-Allows the agent to retrieve real task deadlines instead of inventing information.
+Gets information about the user's saved tasks.
 
-**Tool 3: check_free_time**
+**Tool 3: complete_task**
 
-Allows the agent to find available time before creating a schedule.
+Marks selected tasks as completed.
 
-**Tool 4: create_plan**
+**Tool 4: update_priority**
 
-Allows the agent to generate a realistic schedule based on task information and available time.
+Changes task priorities.
 
-**Tool 5: update_task**
+**Tool 5: check_free_time**
 
-Allows the agent to update existing tasks when the user requests changes.
+Finds available time for studying or working.
 
-**Tool 6: get_progress**
+**Tool 6: create_plan**
 
-Allows the agent to retrieve completion statistics.
+Creates a schedule based on tasks and available time.
 
-The LLM will select tools based on user requests. The application will validate tool arguments, execute the selected functions, and return tool results to the LLM.
+**Tool 7: get_progress**
 
-The system will use tool results to generate accurate responses. It will not claim that a task or schedule was saved unless the operation succeeds.
+Checks completed and unfinished tasks.
+
+**Tool 8: reschedule_tasks**
+
+Changes the schedule when the user has new plans or when a conflict occurs.
+
+The AI will choose the right tool based on the user's request. Python will check the tool arguments before executing each action.
+
+The agent will also use the results of previous actions to decide what to do next.
+
+**Internal Functions**
+
+- `manage_agent_state()` — saves the current state of the agent, including completed and pending steps.
+- `execute_plan()` — controls the multi-step workflow and coordinates the agent's actions.
 
 ## Model Selection
 
-I plan to use an OpenAI GPT model through the OpenAI API.
+The project uses GPT-6 Luna through the OpenAI API.
 
-The model will understand natural language requests, select appropriate tools, and explain generated schedules.
+The model helps the agent understand user requests, choose tools, create plans, and decide what action to take next.
 
-**Proposed technologies:**
+**Technologies:**
 
 - Python — main programming language.
-- OpenAI API — LLM integration and tool calling.
-- Streamlit — web application interface.
-- SQLite — local database for tasks and schedules.
-- Python datetime — date and time processing.
-- Pytest — automated testing.
-- GitHub — version control.
+- OpenAI API — AI integration and tool calling.
+- SQLite — database for saving tasks.
+- Python datetime — working with dates and time.
+- Pytest — testing the application.
+- python-dotenv — storing API keys.
+- GitHub — saving and managing project versions.
 
-API keys will be stored in environment variables and excluded from GitHub.
+The API key will be stored in a `.env` file and will not be uploaded to GitHub.
 
 ## Architecture
 
-The application will use the following architecture:
+The application will work in the following way:
 
 ```text
-                 USER
-                   |
-                   v
-          Streamlit Web App
-                   |
-                   v
-             AI Chat Agent
-                   |
-                   v
-           OpenAI GPT Model
-                   |
-                   v
-           Tool Selection
-                   |
-       +-----------+-----------+
-       |           |           |
-       v           v           v
-   Task Tools   Time Tools   Plan Tools
-       |           |           |
-       +-----------+-----------+
-                   |
-                   v
-             Python Logic
-                   |
-                   v
-             SQLite Database
-                   |
-                   v
-             Tool Results
-                   |
-                   v
-              AI Response
-                   |
-                   v
-                 USER
+             USER
+               |
+               v
+          AI CHAT AGENT
+               |
+               v
+           GPT-6 LUNA
+               |
+               v
+        UNDERSTAND THE GOAL
+               |
+               v
+         CREATE A PLAN
+               |
+               v
+         SELECT A TOOL
+               |
+               v
+         CHECK PERMISSIONS
+               |
+               v
+         EXECUTE THE TOOL
+               |
+               v
+        SQLITE DATABASE
+               |
+               v
+        GET THE RESULT
+               |
+               v
+        UPDATE AGENT STATE
+               |
+               v
+       CHECK IF GOAL IS DONE
+               |
+          +----+----+
+          |         |
+         NO        YES
+          |         |
+          v         v
+       NEXT STEP   FINISH
 ```
 
 **Workflow:**
 
-1. The user sends a request through the web interface.
-2. The LLM analyzes the request.
-3. The LLM selects one or more appropriate tools.
-4. Python validates the tool arguments.
-5. The selected tools retrieve or update application data.
-6. The results are returned to the LLM.
-7. The LLM generates a response or a study/work/personal schedule.
-8. The user reviews the result.
+1. The user sends a request.
+2. The AI understands the user's goal.
+3. The agent creates a plan with several steps.
+4. The AI selects the right tools.
+5. Python checks the tool arguments and permissions.
+6. The selected tool performs the action.
+7. The agent receives the result.
+8. The agent updates its current state.
+9. If something goes wrong, the agent can try another approach.
+10. The agent stops when the goal is completed or the execution limit is reached.
 
-The application will prevent overlapping tasks and reject invalid time intervals.
+The application will have limits on the number of steps and retries to prevent endless execution.
 
 ## Example Requests
 
-### Example 1 — Study Planning
+### Example 1 - Study Planning
 
-**User:** "I have three assignments this week and only two free hours tonight. Make a study plan."
+**User:** "I have a mathematics exam in five days. Help me prepare."
 
-**Expected behavior:** The agent checks deadlines and available time, prioritizes assignments, and creates a two-hour study schedule.
+**Expected behavior:** The agent checks saved tasks, finds free time, creates a study plan, and saves the tasks after the user approves it.
 
-### Example 2 — Work Planning
+### Example 2 - Multiple Tasks
 
-**User:** "I need to finish a report and prepare a presentation before Friday. Organize my work."
+**User:** "I have Python homework and two exams this week. Organize my schedule."
 
-**Expected behavior:** The agent adds tasks, checks deadlines, and creates a work schedule.
+**Expected behavior:** The agent checks deadlines, compares task priorities, and creates a schedule with several steps.
 
-### Example 3 — Personal Tasks
+### Example 3 - Schedule Changes
 
-**User:** "Tomorrow I need to clean my room, buy groceries, and go to the gym."
+**User:** "I planned to study mathematics on Thursday, but I decided to go to a party. I still need at least three hours to prepare for my exam."
 
-**Expected behavior:** The agent organizes personal tasks into a daily plan based on available time.
+**Expected behavior:** The agent checks the current schedule, finds available time, and suggests moving the mathematics tasks to another day. If there is not enough free time, it offers other options. The agent updates the schedule only after the user approves the changes.
 
-### Example 4 — Schedule Changes
+### Example 4 - Progress Tracking
 
-**User:** "I am busy from 3 PM to 5 PM tomorrow. Update my plan."
+**User:** "Check my progress and organize my remaining tasks."
 
-**Expected behavior:** The agent checks the existing schedule and suggests new time slots without conflicts.
-
-### Example 5 — Progress Tracking
-
-**User:** "How many tasks did I complete this week?"
-
-**Expected behavior:** The agent retrieves task data and displays a progress summary.
+**Expected behavior:** The agent gets saved tasks, checks completed work, and creates a new plan for unfinished tasks.
 
 ## Evaluation Plan
 
-I will evaluate the application using automated tests and manual examples.
+I will test the application using automated tests and practical examples.
 
-**Planned tests:**
+I plan to create at least 16 automated tests.
 
-1. Add a valid task.
-2. Reject a task with invalid information.
-3. Retrieve upcoming deadlines correctly.
-4. Find available time slots.
-5. Detect overlapping time intervals.
-6. Generate a schedule within available time.
-7. Update an existing task.
-8. Calculate task completion progress.
-9. Verify that the LLM selects the correct tools.
-10. Handle missing information and API errors.
+The tests will check:
 
-I plan to implement at least 8 automated tests to meet the C-Level requirements.
+1. Adding a new task.
+2. Getting saved tasks.
+3. Completing a task.
+4. Updating task priority.
+5. Finding free time.
+6. Creating a schedule.
+7. Selecting the correct tool.
+8. Executing multiple steps.
+9. Updating the agent's state.
+10. Changing a plan when a conflict occurs.
+11. Rescheduling tasks after the user's plans change.
+12. Stopping when the goal is completed.
+13. Rejecting unauthorized tool calls.
+14. Rejecting incorrect tool arguments.
+15. Stopping execution after reaching the maximum step limit.
+16. Stopping repeated attempts after reaching the maximum retry limit.
 
-I will also evaluate whether the generated plans respect deadlines, task priorities, and available time.
+At least four tests will focus on safety and guardrails.
 
-Tool execution logs will be saved without exposing private credentials.
+I will also check if the agent uses real database results and completes user requests correctly.
 
 ## Weekly Milestones
 
@@ -300,21 +339,26 @@ Tool execution logs will be saved without exposing private credentials.
 ### Week 14 — November 30–December 6, 2026
 **Agent Workflow**
 
-- Connect task, deadline, and availability tools.
+- Add multi-step task execution.
+- Implement agent state management.
+- Allow the agent to make decisions based on tool results.
 - Implement personalized schedule generation.
 - Add task priority analysis.
-- Implement schedule updates.
+- Implement schedule updates and rescheduling.
 - Demonstrate the complete workflow.
+- Select a recent research paper about AI agents or LLMs.
 
 ### Week 15 — December 7–13, 2026
 **Reliability and Guardrails**
 
+- Add execution step and retry limits.
+- Prevent unauthorized tool execution.
 - Handle invalid dates and time intervals.
 - Prevent schedule conflicts.
 - Handle missing task information.
 - Add error handling for API and database failures.
-- Improve input and output validation.
-- Expand automated tests.
+- Add at least four guardrail tests.
+- Expand automated tests to at least 16.
 
 ### Week 16 — December 14–20, 2026
 **Evaluation and Improvement**
@@ -325,6 +369,7 @@ Tool execution logs will be saved without exposing private credentials.
 - Improve agent responses and tool selection.
 - Update project documentation.
 - Prepare the final report.
+- Prepare a presentation about the selected research paper.
 
 ### Week 17 — December 21–22, 2026
 **Final Submission and Defense**

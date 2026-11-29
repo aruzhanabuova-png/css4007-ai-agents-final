@@ -1035,8 +1035,7 @@ The objective is to develop students who can design, implement, evaluate, and un
 
 ### Project Description
 
-AI Smart Personal Planner is an AI-powered application that helps users organize their daily activities, study schedules, and personal tasks.
-The application uses the OpenAI API to generate practical plans based on user requests.
+I chose Level A because I want to build an AI agent that can do more than just answer questions. It will use tools to manage tasks, make plans, complete several steps, remember its progress, and change the schedule when the user's plans change.
 
 ### Technologies
 
@@ -1104,4 +1103,4 @@ The AI generates a five-day study plan with daily topics, exercises, and revisio
 
 ### Planned Improvements
 
-Future versions will include AI tool calling, automatic task prioritization, personalized daily and weekly schedules, free time management, and improved progress tracking.
+In the future, I want to make my AI planner more advanced. The agent will use tools to manage tasks, find free time, and create schedules. It will also be able to complete several steps, remember its progress, and change the schedule when the user's plans change. I will also add safety checks to prevent mistakes and limit the agent's actions.

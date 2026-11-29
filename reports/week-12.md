@@ -2,56 +2,80 @@
 
 ## Completed Work
 
-This week, I focused on building the main functions of my AI Smart Personal Planner.
+This week, I worked on the main functions of my AI Smart Personal Planner.
 
-First, I created a SQLite database to store users' tasks. Then, I wrote Python functions to add, view, update, complete, and delete tasks.
+First, I created a SQLite database to store tasks. Then, I wrote Python functions to add, view, complete, and delete tasks.
 
-I also added some basic input checks and started testing my code with pytest. By the end of the week, I had written 8 tests, and all of them passed.
+I also added functions to change task priorities and deadlines, save available time, and view free time on specific dates.
 
-I also decided to switch from GPT-4.1-mini to GPT-6 Luna. I updated the model in my Python code and tested it with a study planning request. The new model worked successfully and generated a study schedule.
+I added input checks to prevent incorrect dates, empty task names, invalid priorities, negative durations, and incorrect time intervals.
+
+At first, I wrote 8 automated tests using pytest. After adding new functions, I increased the number of tests to 15. All 15 tests passed successfully.
+
+I also switched from GPT-4.1-mini to GPT-6 Luna and tested the new model with a study planning request.
+
+After reviewing the project requirements, I decided to change my project level from C to A.
 
 ## Important Commits
 
-This week, I worked mainly on these files:
+This week, I mainly worked on these files:
 
-- `src/database.py` — database and task management functions.
-- `tests/test_database.py` — tests for the main functions.
-- `requirements.txt` — added pytest.
+- src/database.py — database and task management functions.
+- tests/test_database.py — 15 automated tests for the database functions.
+- requirements.txt — added pytest.
+- src/main.py — changed the AI model to GPT-6 Luna.
+- README.md — updated the project description and selected level.
+- reports/proposal.md — updated the project plan for Level A.
 
-I will commit these changes to GitHub as my Week 12 progress.
+Previous commits:
+
+- 0117d06 — task management and database tests.
+- f57bfb5 — AI model change and documentation updates.
+
+The previous changes were pushed to GitHub. The latest updates are ready for a new commit.
 
 ## Current Functionality
 
 Right now, my planner can save tasks with their names, categories, deadlines, priorities, and estimated durations.
-It can also show saved tasks, mark them as completed, change their priorities, and delete them.
-I added checks to prevent users from entering incorrect information, such as an empty task name, an invalid date, or a negative duration.
 
-The AI assistant is not connected to these functions yet. For now, the task management part works separately.
+It can also show saved tasks, mark them as completed, change their priorities and deadlines, and delete them.
+
+My planner can save and show the user's available time on different dates.
+
+The AI assistant can generate study plans using GPT-6 Luna. However, it is not connected to the database functions yet. For now, these parts work separately.
 
 ## Problems Encountered
 
-One challenge was making sure that the program would not accept incorrect task information.
+One challenge was making sure that my planner would not accept incorrect information.
 
-Another challenge was testing the database without accidentally changing or deleting real tasks.
+Another challenge was testing the database functions without changing or deleting real tasks.
+
+I also needed to update my project plan to meet Level A requirements.
 
 ## Solutions
 
-To solve the first problem, I added simple validation checks to the Python functions.
+I added simple input checks to my Python functions.
 
-For testing, I used pytest with temporary databases. This allowed me to check how the functions work without affecting the main database.
+I used temporary databases to test the functions without affecting the main database.
 
-I also checked that the database file is ignored by Git, so it will not be uploaded to GitHub.
+I ran all 15 tests using pytest, and they passed successfully.
+
+I also updated my proposal and README to match Level A requirements.
 
 ## What I Learned
 
-This week, I learned how to create and use a SQLite database in Python.
-I also practiced writing SQL queries and learned how to test Python functions using pytest.
-The most useful part was seeing how automated tests can help me check whether my code works correctly.
+This week, I learned how to work with SQLite databases and write SQL queries in Python.
+I learned how to store tasks, update deadlines, manage priorities, and save available time.
+I also learned how to write automated tests and check if my functions work correctly.
 
 ## Next Week
 
-Next week, I want to connect the database functions to my AI assistant.
+Next week, I want to connect my database functions to the AI assistant.
 
-My main goal is to let the AI use tools to work with tasks, instead of only generating text-based plans.
+I plan to:
 
-I plan to add at least two AI tools and test how they handle user requests and incorrect inputs.
+- Define tools for the AI agent.
+- Connect the tools to the AI model.
+- Allow the AI to select and use tools.
+- Check tool arguments before execution.
+- Test tool selection and execution.
