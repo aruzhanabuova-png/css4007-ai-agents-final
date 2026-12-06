@@ -1,6 +1,6 @@
 import sqlite3
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # Путь к базе данных
 DB_PATH = Path(__file__).resolve().parent.parent / ".private" / "planner.db"
@@ -36,8 +36,29 @@ def create_database():
             )
         """)
 
-    print("Database created successfully!")
+        # Таблица расписания
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS schedule (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id INTEGER NOT NULL,
+                date TEXT NOT NULL,
+                start_time TEXT NOT NULL,
+                end_time TEXT NOT NULL,
+                FOREIGN KEY (task_id) REFERENCES tasks(id)
+            )
+        """)
 
+        # Таблица занятого времени пользователя
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS busy_time (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                start_time TEXT NOT NULL,
+                end_time TEXT NOT NULL
+            )
+        """)
+
+    print("Database created successfully!")
 
 # Проверяем формат даты
 def validate_date(date):
@@ -190,6 +211,826 @@ def get_availability(date=None):
 
     return availability
 
+# Получаем сохраненное расписание
+def get_schedule(date=None):
+
+    validate_date(date)
+
+    with sqlite3.connect(DB_PATH) as connection:
+
+        if date:
+            cursor = connection.execute("""
+                SELECT * FROM schedule
+                WHERE date = ?
+                ORDER BY start_time
+            """, (date,))
+        else:
+            cursor = connection.execute("""
+                SELECT * FROM schedule
+                ORDER BY date, start_time
+            """)
+
+        schedule = cursor.fetchall()
+
+    return schedule
+
+# Проверяем свободное время на определенную дату
+def check_free_time(date):
+
+    if not date:
+        raise ValueError("Date is required.")
+
+    validate_date(date)
+
+    availability = get_availability(date)
+    schedule = get_schedule(date)
+
+    # Переводим время в минуты
+    def to_minutes(time):
+        value = datetime.strptime(time, "%H:%M")
+        return value.hour * 60 + value.minute
+
+    # Переводим минуты обратно во время
+    def to_time(minutes):
+        return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+    # Получаем доступные интервалы
+    available = sorted(
+        (to_minutes(row[2]), to_minutes(row[3]))
+        for row in availability
+    )
+
+    # Объединяем пересекающиеся интервалы
+    merged = []
+
+    for start, end in available:
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+
+    # Получаем дополнительные занятые интервалы
+    with sqlite3.connect(DB_PATH) as connection:
+        busy_time = connection.execute("""
+            SELECT start_time, end_time
+            FROM busy_time
+            WHERE date = ?
+        """, (date,)).fetchall()
+
+    # Объединяем расписание и занятое время
+    busy = sorted(
+        [
+            (to_minutes(row[3]), to_minutes(row[4]))
+            for row in schedule
+        ] + [
+            (to_minutes(row[0]), to_minutes(row[1]))
+            for row in busy_time
+        ]
+    )
+
+    free_intervals = []
+
+    # Исключаем занятое время
+    for start, end in merged:
+
+        current = start
+
+        for busy_start, busy_end in busy:
+
+            if busy_end <= current:
+                continue
+
+            if busy_start >= end:
+                break
+
+            if busy_start > current:
+                free_intervals.append(
+                    (current, busy_start)
+                )
+
+            current = max(current, busy_end)
+
+            if current >= end:
+                break
+
+        if current < end:
+            free_intervals.append((current, end))
+
+    # Формируем результат
+    intervals = [
+        {
+            "start_time": to_time(start),
+            "end_time": to_time(end),
+            "duration_minutes": end - start
+        }
+        for start, end in free_intervals
+    ]
+
+    return {
+        "date": date,
+        "free_intervals": intervals,
+        "total_free_minutes": sum(
+            end - start
+            for start, end in free_intervals
+        )
+    }
+
+# Создаем план на выбранный период
+def create_plan(start_date, end_date):
+
+    if not start_date or not end_date:
+        raise ValueError("Start and end dates are required.")
+
+    validate_date(start_date)
+    validate_date(end_date)
+
+    start = datetime.strptime(start_date, "%Y-%m-%d")
+    end = datetime.strptime(end_date, "%Y-%m-%d")
+
+    if end < start:
+        raise ValueError("End date cannot be before start date.")
+
+    # Получаем невыполненные задачи
+    tasks = [
+        task for task in get_tasks()
+        if task[6] == "pending"
+    ]
+
+    # Определяем порядок приоритетов
+    priorities = {
+        "high": 0,
+        "medium": 1,
+        "low": 2
+    }
+
+    # Сортируем по дедлайну, затем по приоритету
+    tasks.sort(
+        key=lambda task: (
+            task[3] or "9999-12-31",
+            priorities[task[4]]
+        )
+    )
+
+    # Переводим время в минуты
+    def to_minutes(time):
+        value = datetime.strptime(time, "%H:%M")
+        return value.hour * 60 + value.minute
+
+    # Переводим минуты обратно во время
+    def to_time(minutes):
+        return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+    plan = []
+    unscheduled_tasks = []
+
+    # Получаем уже запланированное время
+    scheduled_minutes = {}
+
+    for row in get_schedule():
+        task_id = row[1]
+        duration = to_minutes(row[4]) - to_minutes(row[3])
+
+        scheduled_minutes[task_id] = (
+            scheduled_minutes.get(task_id, 0) + duration
+        )
+
+    # Получаем свободные интервалы на каждый день
+    free_slots = []
+    current_date = start
+
+    while current_date <= end:
+
+        date = current_date.strftime("%Y-%m-%d")
+        result = check_free_time(date)
+
+        for interval in result["free_intervals"]:
+            free_slots.append({
+                "date": date,
+                "start": to_minutes(interval["start_time"]),
+                "end": to_minutes(interval["end_time"])
+            })
+
+        current_date += timedelta(days=1)
+
+    # Распределяем задачи по свободным интервалам
+    for task in tasks:
+
+        task_id = task[0]
+        title = task[1]
+        deadline = task[3]
+
+        remaining = max(
+            0,
+            task[5] - scheduled_minutes.get(task_id, 0)
+        )
+
+        for slot in free_slots:
+
+            if remaining == 0:
+                break
+
+            # Не планируем задачи после дедлайна
+            if deadline and slot["date"] > deadline:
+                continue
+
+            available = slot["end"] - slot["start"]
+
+            if available <= 0:
+                continue
+
+            duration = min(remaining, available)
+
+            task_start = slot["start"]
+            task_end = task_start + duration
+
+            plan.append({
+                "task_id": task_id,
+                "title": title,
+                "date": slot["date"],
+                "start_time": to_time(task_start),
+                "end_time": to_time(task_end),
+                "duration_minutes": duration
+            })
+
+            slot["start"] = task_end
+            remaining -= duration
+
+        # Сохраняем информацию о нехватке времени
+        if remaining > 0:
+            unscheduled_tasks.append({
+                "task_id": task_id,
+                "title": title,
+                "remaining_minutes": remaining
+            })
+
+    # Сортируем готовый план по дате и времени
+    plan.sort(
+        key=lambda item: (
+            item["date"],
+            item["start_time"]
+        )
+    )
+
+    return {
+        "start_date": start_date,
+        "end_date": end_date,
+        "plan": plan,
+        "unscheduled_tasks": unscheduled_tasks,
+        "total_planned_minutes": sum(
+            item["duration_minutes"]
+            for item in plan
+        )
+    }
+
+# Сохраняем подтвержденное расписание
+def save_plan(plan):
+
+    if not isinstance(plan, list) or not plan:
+        raise ValueError("Plan must be a non-empty list.")
+
+    with sqlite3.connect(DB_PATH) as connection:
+
+        # Включаем проверку связей между таблицами
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("BEGIN IMMEDIATE")
+
+        saved_count = 0
+
+        for item in plan:
+
+            task_id = item["task_id"]
+            date = item["date"]
+            start_time = item["start_time"]
+            end_time = item["end_time"]
+
+            validate_date(date)
+
+            start = datetime.strptime(start_time, "%H:%M")
+            end = datetime.strptime(end_time, "%H:%M")
+
+            if end <= start:
+                raise ValueError("Invalid time interval.")
+
+            # Проверяем существование и статус задачи
+            task = connection.execute("""
+                SELECT deadline, status, duration_minutes
+                FROM tasks
+                WHERE id = ?
+            """, (task_id,)).fetchone()
+
+            if task is None:
+                raise ValueError("Task not found.")
+
+            if task[1] != "pending":
+                raise ValueError("Task is already completed.")
+
+            # Проверяем дедлайн
+            if task[0] and date > task[0]:
+                raise ValueError("Task cannot be scheduled after its deadline.")
+
+            # Проверяем доступность пользователя
+            availability = connection.execute("""
+                SELECT start_time, end_time
+                FROM availability
+                WHERE date = ?
+                ORDER BY start_time
+            """, (date,)).fetchall()
+
+            current = start
+
+            for available_start, available_end in availability:
+
+                a_start = datetime.strptime(available_start, "%H:%M")
+                a_end = datetime.strptime(available_end, "%H:%M")
+
+                if a_start <= current < a_end:
+                    current = a_end
+
+                if current >= end:
+                    break
+
+            if current < end:
+                raise ValueError("Time is outside user availability.")
+
+            # Проверяем пересечение с другими задачами
+            conflict = connection.execute("""
+                SELECT id FROM schedule
+                WHERE date = ?
+                AND start_time < ?
+                AND end_time > ?
+            """, (date, end_time, start_time)).fetchone()
+
+            if conflict:
+                raise ValueError("Schedule conflict detected.")
+
+            # Проверяем дополнительное занятое время
+            busy_conflict = connection.execute("""
+                SELECT id FROM busy_time
+                WHERE date = ?
+                AND start_time < ?
+                AND end_time > ?
+            """, (date, end_time, start_time)).fetchone()
+
+            if busy_conflict:
+                raise ValueError("Busy time conflict detected.")
+
+            # Проверяем общую продолжительность задачи
+            existing = connection.execute("""
+                SELECT start_time, end_time
+                FROM schedule
+                WHERE task_id = ?
+            """, (task_id,)).fetchall()
+
+            scheduled_minutes = 0
+
+            for old_start, old_end in existing:
+                difference = (
+                    datetime.strptime(old_end, "%H:%M")
+                    - datetime.strptime(old_start, "%H:%M")
+                )
+                scheduled_minutes += int(
+                    difference.total_seconds() / 60
+                )
+
+            duration = int((end - start).total_seconds() / 60)
+
+            if scheduled_minutes + duration > task[2]:
+                raise ValueError("Task duration exceeded.")
+
+            # Сохраняем задачу в расписание
+            connection.execute("""
+                INSERT INTO schedule
+                (task_id, date, start_time, end_time)
+                VALUES (?, ?, ?, ?)
+            """, (task_id, date, start_time, end_time))
+
+            saved_count += 1
+
+    return {
+        "saved_count": saved_count,
+        "message": "Plan saved successfully."
+    }
+
+# Получаем прогресс пользователя
+def get_progress():
+
+    tasks = get_tasks()
+
+    # Разделяем выполненные и невыполненные задачи
+    completed = [
+        task for task in tasks
+        if task[6] == "completed"
+    ]
+
+    pending = [
+        task for task in tasks
+        if task[6] == "pending"
+    ]
+
+    total_tasks = len(tasks)
+    completed_tasks = len(completed)
+    pending_tasks = len(pending)
+
+    # Рассчитываем процент выполнения
+    completion_rate = (
+        round(completed_tasks / total_tasks * 100, 2)
+        if total_tasks > 0 else 0
+    )
+
+    # Рассчитываем продолжительность задач
+    completed_minutes = sum(
+        task[5] for task in completed
+    )
+
+    pending_minutes = sum(
+        task[5] for task in pending
+    )
+
+    return {
+        "total_tasks": total_tasks,
+        "completed_tasks": completed_tasks,
+        "pending_tasks": pending_tasks,
+        "completion_rate": completion_rate,
+        "completed_minutes": completed_minutes,
+        "pending_minutes": pending_minutes
+    }
+
+# Предлагаем новое расписание при возникновении конфликта
+def reschedule_tasks(date, start_time, end_time, end_date):
+
+    # Проверяем даты
+    if not date or not end_date:
+        raise ValueError("Dates are required.")
+
+    validate_date(date)
+    validate_date(end_date)
+
+    if end_date < date:
+        raise ValueError("End date cannot be before conflict date.")
+
+    # Переводим время в минуты
+    def to_minutes(time):
+        value = datetime.strptime(time, "%H:%M")
+        return value.hour * 60 + value.minute
+
+    def to_time(minutes):
+        return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+    busy_start = to_minutes(start_time)
+    busy_end = to_minutes(end_time)
+
+    if busy_end <= busy_start:
+        raise ValueError("Invalid busy time interval.")
+
+    # Получаем задачи и расписание
+    tasks = {
+        task[0]: task
+        for task in get_tasks()
+    }
+
+    schedule = get_schedule()
+
+    # Находим конфликтующие задачи
+    conflicts = []
+
+    for row in schedule:
+
+        if row[2] != date:
+            continue
+
+        if (
+            to_minutes(row[3]) < busy_end
+            and to_minutes(row[4]) > busy_start
+        ):
+            conflicts.append(row)
+
+    # Получаем свободные интервалы
+    free_slots = []
+
+    current_date = datetime.strptime(date, "%Y-%m-%d")
+    last_date = datetime.strptime(end_date, "%Y-%m-%d")
+
+    while current_date <= last_date:
+
+        day = current_date.strftime("%Y-%m-%d")
+        result = check_free_time(day)
+
+        for interval in result["free_intervals"]:
+
+            start = to_minutes(interval["start_time"])
+            end = to_minutes(interval["end_time"])
+
+            # Исключаем новый занятый интервал
+            if day == date and start < busy_end and end > busy_start:
+
+                if start < busy_start:
+                    free_slots.append({
+                        "date": day,
+                        "start": start,
+                        "end": busy_start
+                    })
+
+                if end > busy_end:
+                    free_slots.append({
+                        "date": day,
+                        "start": busy_end,
+                        "end": end
+                    })
+
+            else:
+                free_slots.append({
+                    "date": day,
+                    "start": start,
+                    "end": end
+                })
+
+        if current_date == last_date:
+            break
+
+        current_date += timedelta(days=1)
+
+    # Сортируем задачи по дедлайну и приоритету
+    priorities = {
+        "high": 0,
+        "medium": 1,
+        "low": 2
+    }
+
+    conflicts.sort(
+        key=lambda row: (
+            tasks[row[1]][3] or "9999-12-31",
+            priorities[tasks[row[1]][4]]
+        )
+    )
+
+    plan = []
+    unscheduled_tasks = []
+
+    # Ищем новое время для конфликтующих задач
+    for row in conflicts:
+
+        task = tasks[row[1]]
+
+        remaining = (
+            to_minutes(row[4]) - to_minutes(row[3])
+        )
+
+        if task[6] != "pending":
+            raise ValueError("Cannot reschedule a completed task.")
+
+        for slot in free_slots:
+
+            if remaining == 0:
+                break
+
+            # Учитываем дедлайн
+            if task[3] and slot["date"] > task[3]:
+                continue
+
+            available = slot["end"] - slot["start"]
+
+            if available <= 0:
+                continue
+
+            duration = min(remaining, available)
+
+            new_start = slot["start"]
+            new_end = new_start + duration
+
+            plan.append({
+                "task_id": task[0],
+                "title": task[1],
+                "date": slot["date"],
+                "start_time": to_time(new_start),
+                "end_time": to_time(new_end),
+                "duration_minutes": duration
+            })
+
+            slot["start"] = new_end
+            remaining -= duration
+
+        # Проверяем, хватило ли времени
+        if remaining > 0:
+
+            unscheduled_tasks.append({
+                "task_id": task[0],
+                "title": task[1],
+                "remaining_minutes": remaining
+            })
+
+    plan.sort(
+        key=lambda item: (
+            item["date"],
+            item["start_time"]
+        )
+    )
+
+    # Возвращаем предложение без изменения базы данных
+    return {
+        "type": "reschedule",
+        "busy_time": {
+            "date": date,
+            "start_time": to_time(busy_start),
+            "end_time": to_time(busy_end)
+        },
+        "conflicts": conflicts,
+        "plan": plan,
+        "unscheduled_tasks": unscheduled_tasks,
+        "can_reschedule": len(unscheduled_tasks) == 0
+    }
+
+# Сохраняем подтвержденный перенос расписания
+def save_rescheduled_plan(proposal):
+
+    if not proposal["can_reschedule"]:
+        raise ValueError("Not enough free time to reschedule tasks.")
+
+    busy = proposal["busy_time"]
+    conflicts = proposal["conflicts"]
+    plan = proposal["plan"]
+
+    def to_minutes(time):
+        value = datetime.strptime(time, "%H:%M")
+        return value.hour * 60 + value.minute
+
+    with sqlite3.connect(DB_PATH) as connection:
+
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("BEGIN IMMEDIATE")
+
+        # Повторно проверяем конфликтующие блоки
+        current_conflicts = connection.execute("""
+            SELECT * FROM schedule
+            WHERE date = ?
+            AND start_time < ?
+            AND end_time > ?
+            ORDER BY id
+        """, (
+            busy["date"],
+            busy["end_time"],
+            busy["start_time"]
+        )).fetchall()
+
+        expected_conflicts = sorted(
+            tuple(row) for row in conflicts
+        )
+
+        if sorted(current_conflicts) != expected_conflicts:
+            raise ValueError("Schedule has changed. Create a new proposal.")
+
+        # Проверяем сохранение продолжительности задач
+        old_minutes = {}
+        new_minutes = {}
+
+        for row in conflicts:
+
+            duration = (
+                to_minutes(row[4]) - to_minutes(row[3])
+            )
+
+            old_minutes[row[1]] = (
+                old_minutes.get(row[1], 0) + duration
+            )
+
+        for item in plan:
+
+            task_id = item["task_id"]
+
+            duration = (
+                to_minutes(item["end_time"])
+                - to_minutes(item["start_time"])
+            )
+
+            if duration <= 0:
+                raise ValueError("Invalid time interval.")
+
+            new_minutes[task_id] = (
+                new_minutes.get(task_id, 0) + duration
+            )
+
+        if old_minutes != new_minutes:
+            raise ValueError("Task duration has changed.")
+
+        # Удаляем старые конфликтующие блоки
+        for row in conflicts:
+
+            connection.execute("""
+                DELETE FROM schedule WHERE id = ?
+            """, (row[0],))
+
+        # Сохраняем новое занятое время
+        connection.execute("""
+            INSERT INTO busy_time
+            (date, start_time, end_time)
+            VALUES (?, ?, ?)
+        """, (
+            busy["date"],
+            busy["start_time"],
+            busy["end_time"]
+        ))
+
+        # Проверяем и сохраняем новые блоки
+        for item in plan:
+
+            task_id = item["task_id"]
+            date = item["date"]
+            start_time = item["start_time"]
+            end_time = item["end_time"]
+
+            validate_date(date)
+
+            start = to_minutes(start_time)
+            end = to_minutes(end_time)
+
+            task = connection.execute("""
+                SELECT deadline, status, duration_minutes
+                FROM tasks
+                WHERE id = ?
+            """, (task_id,)).fetchone()
+
+            if task is None:
+                raise ValueError("Task not found.")
+
+            if task[1] != "pending":
+                raise ValueError("Task is already completed.")
+
+            if task[0] and date > task[0]:
+                raise ValueError("Task cannot be scheduled after its deadline.")
+
+            # Проверяем доступность пользователя
+            availability = connection.execute("""
+                SELECT start_time, end_time
+                FROM availability
+                WHERE date = ?
+            """, (date,)).fetchall()
+
+            intervals = sorted(
+                (to_minutes(a), to_minutes(b))
+                for a, b in availability
+            )
+
+            current = start
+
+            for a_start, a_end in intervals:
+
+                if a_start <= current < a_end:
+                    current = a_end
+
+                if current >= end:
+                    break
+
+            if current < end:
+                raise ValueError("Time is outside user availability.")
+
+            # Проверяем пересечение с расписанием
+            conflict = connection.execute("""
+                SELECT id FROM schedule
+                WHERE date = ?
+                AND start_time < ?
+                AND end_time > ?
+            """, (date, end_time, start_time)).fetchone()
+
+            if conflict:
+                raise ValueError("Schedule conflict detected.")
+
+            # Проверяем занятое время
+            busy_conflict = connection.execute("""
+                SELECT id FROM busy_time
+                WHERE date = ?
+                AND start_time < ?
+                AND end_time > ?
+            """, (date, end_time, start_time)).fetchone()
+
+            if busy_conflict:
+                raise ValueError("Busy time conflict detected.")
+
+            # Проверяем общую продолжительность задачи
+            existing = connection.execute("""
+                SELECT start_time, end_time
+                FROM schedule
+                WHERE task_id = ?
+            """, (task_id,)).fetchall()
+
+            scheduled_minutes = sum(
+                to_minutes(b) - to_minutes(a)
+                for a, b in existing
+            )
+
+            if scheduled_minutes + end - start > task[2]:
+                raise ValueError("Task duration exceeded.")
+
+            # Сохраняем новый блок
+            connection.execute("""
+                INSERT INTO schedule
+                (task_id, date, start_time, end_time)
+                VALUES (?, ?, ?, ?)
+            """, (task_id, date, start_time, end_time))
+
+    return {
+        "removed_count": len(conflicts),
+        "saved_count": len(plan),
+        "message": "Schedule updated successfully."
+    }
 
 if __name__ == "__main__":
     create_database()
