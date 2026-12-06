@@ -1031,22 +1031,36 @@ The objective is not to reward the largest application or the most complicated f
 The objective is to develop students who can design, implement, evaluate, and understand useful AI systems.
 
 
-## Student Project: AI Smart Personal Planner
+## Student project: AI Smart Personal Planner
 
-### Project Description
+### Project description
 
-I chose Level A because I want to build an AI agent that can do more than just answer questions. It will use tools to manage tasks, make plans, complete several steps, remember its progress, and change the schedule when the user's plans change.
+AI Smart Personal Planner is an AI agent that helps users manage tasks, organize their time, and create practical schedules.
+
+### Selected level
+
+**A - Advanced**
+
+I chose Level A because I want to build an AI agent that can do more than just answer questions. My planner uses tools, performs multi-step actions, remembers conversation history, creates schedules, and adapts to changes in the user's plans.
 
 ### Technologies
 
 - Python 3.13
 - OpenAI API
 - GPT-6 Luna (`gpt-6-luna`)
+- SQLite
 - python-dotenv
+- pytest
 
 ### Installation
 
-1. Clone the repository.
+1. Clone the repository:
+
+```bash
+git clone https://github.com/aruzhanabuova-png/css4007-ai-agents-final.git
+cd css4007-ai-agents-final
+```
+
 2. Create a virtual environment:
 
 ```bash
@@ -1071,36 +1085,196 @@ python -m pip install -r requirements.txt
 OPENAI_API_KEY=your_api_key_here
 ```
 
-6. Run the application:
+6. Run the planner:
 
 ```bash
-python src/main.py
+python -m src.main
 ```
 
-### Example Request
+7. Run automated tests:
 
-Input:
+```bash
+python -m pytest -v
+```
 
-Create a study plan for my math exam in 5 days.
+### Current functionality
 
-Output:
+- Add, view, and complete tasks.
+- Update task priorities.
+- Store tasks and availability in SQLite.
+- Calculate free time.
+- Create daily and weekly schedules.
+- Track task completion progress.
+- Remember previous messages during the current session.
+- Perform multi-step tool execution.
+- Detect scheduling conflicts.
+- Find alternative time slots.
+- Save schedule changes only after user confirmation.
 
-The AI generates a five-day study plan with daily topics, exercises, and revision activities.
+### Agent tools
 
-### Development Progress
+| Tool | Purpose |
+|---|---|
+| `add_task` | Add a new task |
+| `get_tasks` | Retrieve saved tasks |
+| `complete_task` | Mark a task as completed |
+| `update_priority` | Change task priority |
+| `add_availability` | Add available time |
+| `check_free_time` | Calculate free time |
+| `create_plan` | Generate a proposed schedule |
+| `get_schedule` | Retrieve saved schedules |
+| `get_progress` | Calculate task completion progress |
+| `reschedule_tasks` | Detect conflicts and propose alternative times |
+
+### Agent architecture
+
+```text
+User Request
+     |
+     v
+AI Agent (GPT-6 Luna)
+     |
+     v
+Tool Selection
+     |
+     v
+Tool Execution
+     |
+     v
+SQLite Database
+     |
+     v
+Tool Result
+     |
+     v
+AI Agent
+     |
+     v
+Next Action or Final Response
+```
+
+The agent maintains conversation history, the current goal, execution status, pending plans, and the number of executed tool calls.
+
+The current tool execution limit is five calls per request.
+
+### Example requests
+
+- Add a mathematics study task for December 10, 2026.
+- Show all my saved tasks.
+- Change the priority of my mathematics task to high.
+- I am available on December 7 from 09:00 to 15:00.
+- Create a study plan for December 7, 2026.
+- How much free time do I have?
+- Show my task completion progress.
+- I have a meeting from 09:00 to 11:00. Reschedule my tasks.
+
+### Rescheduling example
+
+| Activity | Original schedule | Updated schedule |
+|---|---|---|
+| Meeting | — | 09:00–11:00 |
+| Study Mathematics | 09:00–11:00 | 11:00–13:00 |
+| Free time | 11:00–15:00 | 13:00–15:00 |
+
+The agent detects the conflict, finds an alternative time, and asks the user for confirmation before updating the schedule.
+
+### Development progress
+
+**Week 10 — Proposal and Planning**
+
+- Selected the project topic.
+- Defined the problem and target users.
+- Prepared the initial project proposal.
 
 **Week 11 — Initial LLM Integration**
+
 - Configured the Python environment.
 - Integrated the OpenAI API.
 - Created the first working AI planner prototype.
 
 **Week 12 — Core Functionality**
+
 - Implemented SQLite database for task storage.
 - Added task creation, retrieval, updating, completion, and deletion.
+- Implemented availability management.
 - Added input validation.
-- Created and passed 8 automated tests.
 - Switched to GPT-6 Luna and tested the updated model.
+- Updated the project scope to Level A.
+- Successfully passed 15 automated tests.
 
-### Planned Improvements
+**Week 13 — Tool Integration**
 
-In the future, I want to make my AI planner more advanced. The agent will use tools to manage tasks, find free time, and create schedules. It will also be able to complete several steps, remember its progress, and change the schedule when the user's plans change. I will also add safety checks to prevent mistakes and limit the agent's actions.
+- Connected four tools to the AI agent.
+- Implemented LLM-based tool selection.
+- Added multi-step tool execution.
+- Added basic tool permissions and argument validation.
+- Implemented a tool execution limit.
+- Successfully passed 28 automated tests.
+
+**Week 14 — Agent Workflow**
+
+- Implemented daily and weekly planning.
+- Added free time calculation and progress tracking.
+- Implemented agent state and conversation memory.
+- Added plan confirmation and cancellation.
+- Implemented conflict detection and automatic rescheduling.
+- Increased the number of AI tools from 4 to 10.
+- Tested the planning workflow using the real AI model.
+- Selected a research paper.
+- Added 65 new automated tests.
+- Successfully passed 93 automated tests.
+
+### Testing
+
+| Test file | Passed tests |
+|---|---:|
+| `tests/test_database.py` | 56 |
+| `tests/test_tools.py` | 14 |
+| `tests/test_agent.py` | 23 |
+| **Total** | **93** |
+
+Latest test result:
+
+```text
+93 passed in 8.82s
+```
+
+Automated agent tests use simulated AI responses and temporary databases. Manual tests with the real AI model were also performed to verify tool selection, conversation memory, planning, confirmation, and rescheduling.
+
+### Research paper
+
+**Title:** PSE: Analyzing Long-Horizon LLM Agents by Decomposing Tool Use into Planning, Selection, and Execution
+
+**Authors:** Lang Cao and Hanbing Liu
+
+**Original public release date:** November 26, 2026
+
+**Paper:** https://arxiv.org/abs/2611.36134
+
+This paper studies three important components of LLM agents: planning, tool selection, and execution.
+
+I selected this paper because these components are directly related to my AI Smart Personal Planner. My agent creates plans, selects tools, executes actions, and uses intermediate results.
+
+More information about the selected paper is available in [reports/paper-selection.md](reports/paper-selection.md).
+
+### Current limitations
+
+- Conversation memory is limited to the current session.
+- The planner uses availability provided by the user.
+- The scheduling algorithm does not guarantee a globally optimal schedule.
+- Additional reliability and safety improvements are still needed.
+
+### Planned improvements
+
+- Improve agent reliability and safety.
+- Strengthen tool argument validation.
+- Improve API and tool error handling.
+- Implement retry limits.
+- Improve execution tracing.
+- Expand guardrail testing.
+- Evaluate the complete agent workflow.
+- Prepare the research paper presentation.
+
+### Use of AI coding assistants
+
+I used ChatGPT to help with code development, debugging, test creation, technical explanations, and documentation. I ran the code, tested the implemented features, and reviewed the results during development.
