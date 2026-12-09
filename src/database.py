@@ -5,6 +5,9 @@ from datetime import datetime, timedelta
 # Путь к базе данных
 DB_PATH = Path(__file__).resolve().parent.parent / ".private" / "planner.db"
 
+# Максимальный период планирования
+MAX_PLANNING_DAYS = 31
+
 
 def create_database():
     # Создаем папку для хранения данных
@@ -61,12 +64,59 @@ def create_database():
     print("Database created successfully!")
 
 # Проверяем формат даты
-def validate_date(date):
-    if date is not None:
-        try:
-            datetime.strptime(date, "%Y-%m-%d")
-        except (ValueError, TypeError):
-            raise ValueError("Date must be in YYYY-MM-DD format.")
+def validate_date(date, required=False):
+
+    if date is None and not required:
+        return
+
+    if not isinstance(date, str):
+        raise ValueError("Date must be in YYYY-MM-DD format.")
+
+    try:
+        parsed = datetime.strptime(date, "%Y-%m-%d")
+
+        if parsed.date().isoformat() != date:
+            raise ValueError
+
+    except ValueError:
+        raise ValueError("Date must be in YYYY-MM-DD format.")
+
+
+# Проверяем формат времени
+def validate_time(time):
+
+    if not isinstance(time, str):
+        raise ValueError("Time must be in HH:MM format.")
+
+    try:
+        parsed = datetime.strptime(time, "%H:%M")
+
+        if parsed.strftime("%H:%M") != time:
+            raise ValueError
+
+    except ValueError:
+        raise ValueError("Time must be in HH:MM format.")
+
+    return parsed
+
+
+# Проверяем идентификатор задачи
+def validate_task_id(task_id):
+
+    if type(task_id) is not int or task_id <= 0:
+        raise ValueError("Task ID must be a positive integer.")
+
+
+# Проверяем временной интервал
+def validate_time_interval(start_time, end_time):
+
+    start = validate_time(start_time)
+    end = validate_time(end_time)
+
+    if end <= start:
+        raise ValueError("End time must be later than start time.")
+
+    return start, end
 
 
 # Добавляем новую задачу
@@ -74,6 +124,9 @@ def add_task(title, category, deadline, priority, duration_minutes):
 
     if not isinstance(title, str) or not title.strip():
         raise ValueError("Task title cannot be empty.")
+    
+    if category is not None and not isinstance(category, str):
+        raise ValueError("Category must be a string or None.")
 
     validate_date(deadline)
 
@@ -108,6 +161,8 @@ def get_tasks():
 # Отмечаем задачу как выполненную
 def complete_task(task_id):
 
+    validate_task_id(task_id)
+
     with sqlite3.connect(DB_PATH) as connection:
         cursor = connection.execute("""
             UPDATE tasks
@@ -120,6 +175,8 @@ def complete_task(task_id):
 
 # Изменяем приоритет задачи
 def update_priority(task_id, new_priority):
+
+    validate_task_id(task_id)
 
     if new_priority not in ["low", "medium", "high"]:
         raise ValueError("Invalid priority.")
@@ -137,6 +194,8 @@ def update_priority(task_id, new_priority):
 # Изменяем дедлайн задачи
 def update_deadline(task_id, new_deadline):
 
+    validate_task_id(task_id)
+
     validate_date(new_deadline)
 
     with sqlite3.connect(DB_PATH) as connection:
@@ -152,6 +211,8 @@ def update_deadline(task_id, new_deadline):
 # Удаляем задачу
 def delete_task(task_id):
 
+    validate_task_id(task_id)
+
     with sqlite3.connect(DB_PATH) as connection:
         cursor = connection.execute("""
             DELETE FROM tasks
@@ -164,18 +225,9 @@ def delete_task(task_id):
 # Сохраняем свободный временной интервал
 def add_availability(date, start_time, end_time):
 
-    validate_date(date)
-
-    # Проверяем формат времени
-    try:
-        start = datetime.strptime(start_time, "%H:%M")
-        end = datetime.strptime(end_time, "%H:%M")
-    except (ValueError, TypeError):
-        raise ValueError("Time must be in HH:MM format.")
-
-    # Время окончания должно быть позже начала
-    if end <= start:
-        raise ValueError("End time must be later than start time.")
+    # Проверяем дату и временной интервал
+    validate_date(date, required=True)
+    validate_time_interval(start_time, end_time)
 
     with sqlite3.connect(DB_PATH) as connection:
         cursor = connection.execute("""
@@ -350,6 +402,10 @@ def create_plan(start_date, end_date):
     if end < start:
         raise ValueError("End date cannot be before start date.")
 
+    # Ограничиваем период планирования
+    if (end - start).days + 1 > MAX_PLANNING_DAYS:
+        raise ValueError("Planning period cannot exceed 31 days.")
+
     # Получаем невыполненные задачи
     tasks = [
         task for task in get_tasks()
@@ -409,6 +465,9 @@ def create_plan(start_date, end_date):
                 "start": to_minutes(interval["start_time"]),
                 "end": to_minutes(interval["end_time"])
             })
+
+        if current_date == end:
+            break
 
         current_date += timedelta(days=1)
 
@@ -498,18 +557,29 @@ def save_plan(plan):
 
         for item in plan:
 
+            # Проверяем структуру элемента расписания
+            required_fields = {
+                "task_id", "date", "start_time", "end_time"
+            }
+
+            if not isinstance(item, dict):
+                raise ValueError("Invalid schedule item.")
+
+            if not required_fields.issubset(item):
+                raise ValueError("Missing schedule fields.")
+
             task_id = item["task_id"]
             date = item["date"]
             start_time = item["start_time"]
             end_time = item["end_time"]
 
-            validate_date(date)
+            # Проверяем ID, дату и время
+            validate_task_id(task_id)
+            validate_date(date, required=True)
 
-            start = datetime.strptime(start_time, "%H:%M")
-            end = datetime.strptime(end_time, "%H:%M")
-
-            if end <= start:
-                raise ValueError("Invalid time interval.")
+            start, end = validate_time_interval(
+                start_time, end_time
+            )
 
             # Проверяем существование и статус задачи
             task = connection.execute("""
@@ -667,6 +737,15 @@ def reschedule_tasks(date, start_time, end_time, end_date):
 
     if end_date < date:
         raise ValueError("End date cannot be before conflict date.")
+    
+    # Ограничиваем период переноса расписания
+    period = (
+        datetime.strptime(end_date, "%Y-%m-%d")
+        - datetime.strptime(date, "%Y-%m-%d")
+    ).days + 1
+
+    if period > MAX_PLANNING_DAYS:
+        raise ValueError("Planning period cannot exceed 31 days.")
 
     # Переводим время в минуты
     def to_minutes(time):
@@ -676,11 +755,11 @@ def reschedule_tasks(date, start_time, end_time, end_date):
     def to_time(minutes):
         return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
+    # Проверяем новый занятый интервал
+    validate_time_interval(start_time, end_time)
+
     busy_start = to_minutes(start_time)
     busy_end = to_minutes(end_time)
-
-    if busy_end <= busy_start:
-        raise ValueError("Invalid busy time interval.")
 
     # Получаем задачи и расписание
     tasks = {
@@ -842,15 +921,40 @@ def reschedule_tasks(date, start_time, end_time, end_date):
 # Сохраняем подтвержденный перенос расписания
 def save_rescheduled_plan(proposal):
 
-    if not proposal["can_reschedule"]:
+    # Проверяем структуру предложения
+    required_fields = {
+        "can_reschedule", "busy_time", "conflicts", "plan"
+    }
+
+    if not isinstance(proposal, dict):
+        raise ValueError("Invalid reschedule proposal.")
+
+    if not required_fields.issubset(proposal):
+        raise ValueError("Missing reschedule fields.")
+
+    if proposal["can_reschedule"] is not True:
         raise ValueError("Not enough free time to reschedule tasks.")
 
     busy = proposal["busy_time"]
     conflicts = proposal["conflicts"]
     plan = proposal["plan"]
 
+    # Проверяем структуру занятого времени
+    if not isinstance(busy, dict):
+        raise ValueError("Invalid busy time.")
+
+    if not {"date", "start_time", "end_time"}.issubset(busy):
+        raise ValueError("Missing busy time fields.")
+
+    validate_date(busy["date"], required=True)
+    validate_time_interval(busy["start_time"], busy["end_time"])
+
+    # Проверяем списки расписания
+    if not isinstance(conflicts, list) or not isinstance(plan, list):
+        raise ValueError("Invalid reschedule data.")
+
     def to_minutes(time):
-        value = datetime.strptime(time, "%H:%M")
+        value = validate_time(time)
         return value.hour * 60 + value.minute
 
     with sqlite3.connect(DB_PATH) as connection:
@@ -877,6 +981,21 @@ def save_rescheduled_plan(proposal):
 
         if sorted(current_conflicts) != expected_conflicts:
             raise ValueError("Schedule has changed. Create a new proposal.")
+        
+        # Проверяем, не сохранен ли уже занятый интервал
+        existing_busy = connection.execute("""
+            SELECT id FROM busy_time
+            WHERE date = ?
+            AND start_time = ?
+            AND end_time = ?
+        """, (
+            busy["date"],
+            busy["start_time"],
+            busy["end_time"]
+        )).fetchone()
+
+        if existing_busy:
+            raise ValueError("Busy time is already saved.")
 
         # Проверяем сохранение продолжительности задач
         old_minutes = {}
@@ -894,7 +1013,24 @@ def save_rescheduled_plan(proposal):
 
         for item in plan:
 
+            # Проверяем структуру нового блока
+            required_fields = {
+                "task_id", "date", "start_time", "end_time"
+            }
+
+            if not isinstance(item, dict):
+                raise ValueError("Invalid schedule item.")
+
+            if not required_fields.issubset(item):
+                raise ValueError("Missing schedule fields.")
+
             task_id = item["task_id"]
+
+            validate_task_id(task_id)
+            validate_date(item["date"], required=True)
+            validate_time_interval(
+                item["start_time"], item["end_time"]
+            )
 
             duration = (
                 to_minutes(item["end_time"])

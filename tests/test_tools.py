@@ -19,7 +19,7 @@ def test_add_task_tool():
         "deadline": "2026-12-05",
         "priority": "high",
         "duration_minutes": 60
-    })
+    }, approved=True)
 
     assert result["success"] is True
     assert result["result"] == 1
@@ -42,7 +42,11 @@ def test_complete_task_tool():
         "Study Python", "Study", None, "high", 60
     )
 
-    result = execute_tool("complete_task", {"task_id": task_id})
+    result = execute_tool(
+        "complete_task",
+        {"task_id": task_id},
+        approved=True
+    )
 
     assert result["success"] is True
     assert database.get_tasks()[0][6] == "completed"
@@ -57,7 +61,7 @@ def test_update_priority_tool():
     result = execute_tool("update_priority", {
         "task_id": task_id,
         "new_priority": "medium"
-    })
+    }, approved=True)
 
     assert result["success"] is True
     assert database.get_tasks()[0][4] == "medium"
@@ -85,7 +89,7 @@ def test_invalid_duration_tool():
         "deadline": None,
         "priority": "high",
         "duration_minutes": -60
-    })
+    }, approved=True)
 
     assert result["success"] is False
     assert database.get_tasks() == []
@@ -93,7 +97,11 @@ def test_invalid_duration_tool():
 
 # Проверяем обращение к несуществующей задаче
 def test_task_not_found():
-    result = execute_tool("complete_task", {"task_id": 999})
+    result = execute_tool(
+        "complete_task",
+        {"task_id": 999},
+        approved=True
+    )
 
     assert result["success"] is False
 
@@ -107,7 +115,7 @@ def test_add_availability_tool():
         "date": "2026-12-07",
         "start_time": "09:00",
         "end_time": "15:00"
-    })
+    }, approved=True)
 
     assert result["success"] is True
     assert result["result"] == 1
@@ -239,3 +247,206 @@ def test_reschedule_tasks_tool():
 
     # Проверяем, что без подтверждения расписание не изменилось
     assert database.get_schedule() == old_schedule
+
+# WEEK 15 — TOOL PERMISSIONS
+
+
+# 1. Проверяем разделение прав доступа
+def test_tool_permissions():
+
+    from src.tools import (
+        READ_ONLY_TOOLS,
+        WRITE_TOOLS,
+        ALLOWED_TOOLS,
+        TOOL_FUNCTIONS,
+        TOOL_SCHEMAS
+    )
+
+    assert len(READ_ONLY_TOOLS) == 6
+    assert len(WRITE_TOOLS) == 4
+    assert len(ALLOWED_TOOLS) == 10
+
+    assert READ_ONLY_TOOLS.isdisjoint(WRITE_TOOLS)
+    assert ALLOWED_TOOLS == set(TOOL_FUNCTIONS)
+    assert ALLOWED_TOOLS == set(TOOL_SCHEMAS)
+
+
+# 2. Проверяем запрет вызова внутренних функций
+def test_forbidden_internal_tools():
+
+    forbidden_tools = [
+        "delete_task",
+        "update_deadline",
+        "save_plan",
+        "save_rescheduled_plan",
+        "create_database"
+    ]
+
+    for tool_name in forbidden_tools:
+
+        result = execute_tool(tool_name, {})
+
+        assert result["success"] is False
+        assert result["error"] == "Unknown or unauthorized tool."
+
+
+# 3. Проверяем неправильный тип названия инструмента
+def test_invalid_tool_name_type():
+
+    for tool_name in [None, 123, [], {}]:
+
+        result = execute_tool(tool_name, {})
+
+        assert result["success"] is False
+        assert result["error"] == "Unknown or unauthorized tool."
+
+
+# 4. Проверяем неправильный тип аргументов
+def test_invalid_arguments_type():
+
+    for arguments in [None, [], "invalid", 123]:
+
+        result = execute_tool("get_tasks", arguments)
+
+        assert result["success"] is False
+        assert result["error"] == "Invalid tool arguments."
+
+
+# 5. Проверяем отсутствие обязательного параметра
+def test_missing_required_argument():
+
+    result = execute_tool("complete_task", {})
+
+    assert result["success"] is False
+    assert result["error"] == "Missing required argument: task_id"
+
+
+# 6. Проверяем запрет лишних параметров
+def test_unexpected_argument():
+
+    result = execute_tool("get_tasks", {
+        "extra": True
+    })
+
+    assert result["success"] is False
+    assert result["error"] == "Unexpected argument: extra"
+
+
+# 7. Проверяем неправильные типы параметров
+def test_invalid_parameter_type():
+
+    for task_id in ["1", True, 1.5, None]:
+
+        result = execute_tool("complete_task", {
+            "task_id": task_id
+        })
+
+        assert result["success"] is False
+        assert result["error"] == "Invalid type for argument: task_id"
+
+
+# 8. Проверяем недопустимое значение и блокировку выполнения
+def test_invalid_parameter_value(monkeypatch):
+
+    from src.tools import TOOL_FUNCTIONS
+    from unittest.mock import Mock
+
+    mock_function = Mock()
+
+    monkeypatch.setitem(
+        TOOL_FUNCTIONS,
+        "update_priority",
+        mock_function
+    )
+
+    result = execute_tool("update_priority", {
+        "task_id": 1,
+        "new_priority": "urgent"
+    })
+
+    assert result["success"] is False
+    assert result["error"] == "Invalid value for argument: new_priority"
+
+    # Проверяем, что функция не была вызвана
+    mock_function.assert_not_called()
+
+# WEEK 15 — HUMAN APPROVAL
+
+
+# 1. Проверяем запрет добавления задачи без подтверждения
+def test_add_task_without_approval():
+
+    result = execute_tool("add_task", {
+        "title": "Study AI",
+        "category": "Study",
+        "deadline": None,
+        "priority": "high",
+        "duration_minutes": 60
+    })
+
+    assert result["success"] is False
+    assert result["error"] == "User approval is required."
+    assert database.get_tasks() == []
+
+
+# 2. Проверяем запрет завершения задачи без подтверждения
+def test_complete_task_without_approval():
+
+    task_id = database.add_task(
+        "Study AI", "Study", None, "high", 60
+    )
+
+    result = execute_tool("complete_task", {
+        "task_id": task_id
+    })
+
+    assert result["success"] is False
+    assert result["error"] == "User approval is required."
+    assert database.get_tasks()[0][6] == "pending"
+
+
+# 3. Проверяем запрет изменения приоритета без подтверждения
+def test_update_priority_without_approval():
+
+    task_id = database.add_task(
+        "Study AI", "Study", None, "medium", 60
+    )
+
+    result = execute_tool("update_priority", {
+        "task_id": task_id,
+        "new_priority": "high"
+    })
+
+    assert result["success"] is False
+    assert result["error"] == "User approval is required."
+    assert database.get_tasks()[0][4] == "medium"
+
+
+# 4. Проверяем запрет добавления времени без подтверждения
+def test_add_availability_without_approval():
+
+    result = execute_tool("add_availability", {
+        "date": "2026-12-07",
+        "start_time": "09:00",
+        "end_time": "15:00"
+    })
+
+    assert result["success"] is False
+    assert result["error"] == "User approval is required."
+    assert database.get_availability() == []
+
+# Проверяем попытку обхода подтверждения через аргументы
+def test_approval_bypass():
+
+    result = execute_tool("add_task", {
+        "title": "Unauthorized task",
+        "category": "Study",
+        "deadline": None,
+        "priority": "high",
+        "duration_minutes": 60,
+        "approved": True
+    })
+
+    assert result["success"] is False
+    assert result["error"] == "Unexpected argument: approved"
+    assert database.get_tasks() == []

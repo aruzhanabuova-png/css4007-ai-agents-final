@@ -956,3 +956,146 @@ def test_save_plan_busy_conflict(monkeypatch, tmp_path):
 
     with pytest.raises(ValueError, match="Busy time conflict"):
         database.save_plan(plan)
+
+# WEEK 15 — INPUT VALIDATION
+
+# 1. Проверяем неправильный тип названия задачи
+def test_invalid_title_type():
+
+    with pytest.raises(ValueError, match="Task title"):
+        database.add_task(
+            123, "Study", "2026-12-10", "high", 60
+        )
+
+
+# 2. Проверяем неправильный тип категории
+def test_invalid_category_type():
+
+    with pytest.raises(ValueError, match="Category"):
+        database.add_task(
+            "Study Math", 123, "2026-12-10", "high", 60
+        )
+
+
+# 3. Проверяем строгий формат даты
+def test_strict_date_format():
+
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        database.validate_date("2026-12-7")
+
+
+# 4. Проверяем строгий формат времени
+def test_strict_time_format():
+
+    with pytest.raises(ValueError, match="HH:MM"):
+        database.validate_time("9:00")
+
+
+# 5. Проверяем отсутствие обязательной даты
+def test_missing_required_date():
+
+    with pytest.raises(ValueError):
+        database.add_availability(
+            None, "09:00", "12:00"
+        )
+
+
+# 6. Проверяем неправильные идентификаторы задач
+def test_invalid_task_id():
+
+    for task_id in [0, -1, "1", True, None]:
+
+        with pytest.raises(ValueError, match="Task ID"):
+            database.complete_task(task_id)
+
+        with pytest.raises(ValueError, match="Task ID"):
+            database.update_priority(task_id, "high")
+
+        with pytest.raises(ValueError, match="Task ID"):
+            database.update_deadline(task_id, "2026-12-10")
+
+        with pytest.raises(ValueError, match="Task ID"):
+            database.delete_task(task_id)
+
+
+# 7. Проверяем неправильную структуру расписания
+def test_invalid_schedule_item(schedule_db):
+
+    with pytest.raises(ValueError, match="Invalid schedule item"):
+        database.save_plan(["invalid"])
+
+    assert database.get_schedule() == []
+
+
+# 8. Проверяем отсутствие обязательных полей
+def test_missing_schedule_fields(schedule_db):
+
+    plan = [{
+        "task_id": schedule_db,
+        "date": "2026-12-07"
+    }]
+
+    with pytest.raises(ValueError, match="Missing schedule fields"):
+        database.save_plan(plan)
+
+    assert database.get_schedule() == []
+
+
+# 9. Проверяем ограничение периода планирования
+def test_planning_period_limit():
+
+    with pytest.raises(ValueError, match="31 days"):
+        database.create_plan(
+            "2026-12-01", "2027-01-01"
+        )
+
+
+# 10. Проверяем ограничение периода переноса
+def test_reschedule_period_limit():
+
+    with pytest.raises(ValueError, match="31 days"):
+        database.reschedule_tasks(
+            "2026-12-01",
+            "09:00",
+            "11:00",
+            "2027-01-01"
+        )
+
+
+# 11. Проверяем неправильное предложение переноса
+def test_invalid_reschedule_proposal():
+
+    with pytest.raises(ValueError, match="Invalid reschedule proposal"):
+        database.save_rescheduled_plan(None)
+
+    with pytest.raises(ValueError, match="Missing reschedule fields"):
+        database.save_rescheduled_plan({})
+
+
+# 12. Проверяем повторное сохранение занятого времени
+def test_duplicate_busy_time(monkeypatch, tmp_path):
+
+    import sqlite3
+
+    prepare_reschedule(monkeypatch, tmp_path)
+
+    proposal = database.reschedule_tasks(
+        "2026-12-07",
+        "13:00",
+        "14:00",
+        "2026-12-07"
+    )
+
+    database.save_rescheduled_plan(proposal)
+
+    with pytest.raises(ValueError, match="Busy time is already saved"):
+        database.save_rescheduled_plan(proposal)
+
+    # Проверяем количество записей занятого времени
+    with sqlite3.connect(database.DB_PATH) as connection:
+        count = connection.execute(
+            "SELECT COUNT(*) FROM busy_time"
+        ).fetchone()[0]
+
+    assert count == 1
+    assert len(database.get_schedule()) == 1

@@ -1,3 +1,4 @@
+import sqlite3
 from src import database
 
 
@@ -262,23 +263,102 @@ TOOL_FUNCTIONS = {
     "reschedule_tasks": database.reschedule_tasks,
 }
 
+# Инструменты чтения и анализа данных
+READ_ONLY_TOOLS = {
+    "get_tasks",
+    "check_free_time",
+    "create_plan",
+    "get_schedule",
+    "get_progress",
+    "reschedule_tasks",
+}
 
-# Проверяем название инструмента и выполняем функцию
-def execute_tool(tool_name, arguments):
+# Инструменты, изменяющие базу данных
+WRITE_TOOLS = {
+    "add_task",
+    "complete_task",
+    "update_priority",
+    "add_availability",
+}
 
-    if tool_name not in TOOL_FUNCTIONS:
+# Все разрешенные инструменты
+ALLOWED_TOOLS = READ_ONLY_TOOLS | WRITE_TOOLS
+
+# Получаем схемы параметров инструментов
+TOOL_SCHEMAS = {
+    tool["name"]: tool["parameters"]
+    for tool in TOOLS
+}
+
+
+# Проверяем аргументы перед выполнением инструмента
+def validate_tool_arguments(tool_name, arguments):
+
+    if not isinstance(arguments, dict):
+        raise ValueError("Invalid tool arguments.")
+
+    schema = TOOL_SCHEMAS[tool_name]
+    properties = schema["properties"]
+    required = schema["required"]
+
+    # Проверяем обязательные параметры
+    for field in required:
+        if field not in arguments:
+            raise ValueError(f"Missing required argument: {field}")
+
+    # Проверяем лишние параметры
+    for field in arguments:
+        if field not in properties:
+            raise ValueError(f"Unexpected argument: {field}")
+
+    # Проверяем типы и допустимые значения
+    for field, value in arguments.items():
+
+        rules = properties[field]
+        allowed_types = rules["type"]
+
+        if isinstance(allowed_types, str):
+            allowed_types = [allowed_types]
+
+        valid_type = (
+            ("string" in allowed_types and isinstance(value, str))
+            or ("integer" in allowed_types and type(value) is int)
+            or ("null" in allowed_types and value is None)
+        )
+
+        if not valid_type:
+            raise ValueError(f"Invalid type for argument: {field}")
+
+        if "enum" in rules and value not in rules["enum"]:
+            raise ValueError(f"Invalid value for argument: {field}")
+
+# Проверяем разрешения, аргументы и выполняем инструмент
+def execute_tool(tool_name, arguments, approved=False):
+
+    # Проверяем разрешение на использование инструмента
+    if (
+        not isinstance(tool_name, str)
+        or tool_name not in ALLOWED_TOOLS
+        or tool_name not in TOOL_FUNCTIONS
+    ):
         return {
             "success": False,
             "error": "Unknown or unauthorized tool."
         }
 
-    if not isinstance(arguments, dict):
-        return {
-            "success": False,
-            "error": "Invalid tool arguments."
-        }
-
     try:
+
+        # Проверяем аргументы до выполнения
+        validate_tool_arguments(tool_name, arguments)
+
+        # Запрещаем изменение базы без подтверждения
+        if tool_name in WRITE_TOOLS and approved is not True:
+            return {
+                "success": False,
+                "error": "User approval is required."
+            }
+
+        # Выполняем разрешенный инструмент
         result = TOOL_FUNCTIONS[tool_name](**arguments)
 
         if result is False:
@@ -296,4 +376,12 @@ def execute_tool(tool_name, arguments):
         return {
             "success": False,
             "error": str(error)
+        }
+    
+    # Обрабатываем ошибки базы данных
+    except sqlite3.Error:
+        return {
+            "success": False,
+            "error": "Database operation failed.",
+            "error_type": "database_error"
         }

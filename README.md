@@ -1224,7 +1224,7 @@ The agent detects the conflict, finds an alternative time, and asks the user for
 - Added 65 new automated tests.
 - Successfully passed 93 automated tests.
 
-### Testing
+### Week 14 Testing
 
 | Test file | Passed tests |
 |---|---:|
@@ -1240,6 +1240,36 @@ Latest test result:
 ```
 
 Automated agent tests use simulated AI responses and temporary databases. Manual tests with the real AI model were also performed to verify tool selection, conversation memory, planning, confirmation, and rescheduling.
+
+**Week 15 — Reliability and Guardrails**
+
+- Improved agent reliability and error handling.
+- Added retry and recovery mechanisms for temporary API errors.
+- Implemented retry limits to prevent infinite execution loops.
+- Added protection against prompt injection in tool outputs.
+- Strengthened tool permissions and approval requirements.
+- Added execution tracing to monitor agent actions and state changes.
+- Improved validation of tool names, arguments, and parameter values.
+- Added tests for unauthorized actions and approval bypass attempts.
+- Tested API failures and database errors.
+- Successfully passed 133 automated tests.
+
+### Week 15 Testing
+
+| Test file | Passed tests |
+|---|---:|
+| `tests/test_agent.py` | 38 |
+| `tests/test_database.py` | 68 |
+| `tests/test_tools.py` | 27 |
+| **Total** | **133** |
+
+Latest test result:
+
+```text
+133 passed in 10.59s
+```
+
+Automated tests verified agent execution, retry and recovery behavior, API error handling, tool permissions, user approval, prompt injection protection, database operations, and execution tracing.
 
 ### Research paper
 
@@ -1266,14 +1296,12 @@ More information about the selected paper is available in [reports/paper-selecti
 
 ### Planned improvements
 
-- Improve agent reliability and safety.
-- Strengthen tool argument validation.
-- Improve API and tool error handling.
-- Implement retry limits.
-- Improve execution tracing.
-- Expand guardrail testing.
-- Evaluate the complete agent workflow.
+- Perform complete project evaluation.
+- Analyze test coverage and remaining edge cases.
+- Improve scheduling quality and user experience.
 - Prepare the research paper presentation.
+- Prepare the final project demonstration.
+- Complete final documentation.
 
 ### Use of AI coding assistants
 
