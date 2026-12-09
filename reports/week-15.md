@@ -12,15 +12,12 @@ I also worked on prompt injection protection, retry mechanisms, error handling, 
 
 ## Important Commits
 
-The main changes made this week included:
+The main changes made this week were saved in the following commit:
 
-- Improving tool permissions and validation.
-- Adding confirmation before database changes.
-- Improving error handling and retry mechanisms.
-- Adding execution tracing.
-- Adding security and reliability tests.
+- **Commit:** `eabfac2`
+- **Message:** `Complete Week 15 reliability and guardrails`
 
-Final commit hashes will be added after pushing the changes to GitHub.
+This commit includes the Week 15 code changes, automated tests, README updates, and progress report.
 
 ## Current Functionality
 
