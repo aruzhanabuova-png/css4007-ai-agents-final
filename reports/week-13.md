@@ -23,7 +23,11 @@ This week, I mainly worked on these files:
 - `tests/test_tools.py` — added 8 tests for tool execution.
 - `tests/test_agent.py` — added 5 tests for the agent's logic.
 
-I will commit these changes to GitHub as my Week 13 progress.
+**Git Commit:**
+
+- `20d1ef2` — Week 13: Integrate AI tools and multi-step agent execution.
+
+The changes were successfully committed and pushed to GitHub as my Week 13 progress.
 
 ## Current Functionality
 

@@ -20,19 +20,19 @@ After reviewing the project requirements, I decided to change my project level f
 
 This week, I mainly worked on these files:
 
-- src/database.py — database and task management functions.
-- tests/test_database.py — 15 automated tests for the database functions.
-- requirements.txt — added pytest.
-- src/main.py — changed the AI model to GPT-6 Luna.
-- README.md — updated the project description and selected level.
-- reports/proposal.md — updated the project plan for Level A.
+- `src/database.py` — implemented database and task management functions.
+- `tests/test_database.py` — added 15 automated tests for database functions.
+- `requirements.txt` — added pytest.
+- `src/main.py` — updated the AI model to GPT-6 Luna.
+- `README.md` — updated the project description and selected level.
+- `reports/proposal.md` — updated the project plan for Level A.
 
-Previous commits:
+**Git Commits:**
 
-- 0117d06 — task management and database tests.
-- f57bfb5 — AI model change and documentation updates.
+- `0117d06` — Week 12: Implement task management and database tests.
+- `f57bfb5` — Update AI model to GPT-6 Luna and documentation.
 
-The previous changes were pushed to GitHub. The latest updates are ready for a new commit.
+Both commits were successfully pushed to GitHub.
 
 ## Current Functionality
 
