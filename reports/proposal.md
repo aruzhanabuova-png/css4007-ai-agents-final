@@ -30,7 +30,7 @@ The application will use an AI agent that can plan and complete tasks step by st
 ## Expected Functionality
 
 1. **AI Chat:** Users can communicate with the planner using normal language.
-2. **Task Management:** Users can add, view, update, complete, and delete tasks.
+2. **Task Management:** Users can add, view, update, and complete tasks. Task deletion is not currently available through the AI agent.
 3. **Deadline Management:** The system can check task deadlines and find urgent tasks.
 4. **Free Time Management:** The planner can find free time based on the user's schedule.
 5. **Priority Management:** The AI can help users decide which tasks are more important.
@@ -112,7 +112,12 @@ The application will use an AI agent that can plan and complete tasks step by st
 - **Output:** Updated schedule.
 - **Dependencies:** Python, SQLite, and datetime.
 
-The agent checks the current schedule, finds another free time, and suggests a new plan. It saves the changes after the user's approval.
+### 11. move_task()
+
+- **Purpose:** Move an existing task to another date and time.
+- **Input:** Task ID, new date, start time, and end time.
+- **Output:** A proposed new schedule or an error message.
+- **Dependencies:** Python, SQLite, and datetime.
 
 ## Proposed Agent Tools
 
@@ -369,15 +374,16 @@ I will also check if the agent uses real database results and completes user req
 - Improve agent responses and tool selection.
 - Update project documentation.
 - Prepare the final report.
-- Prepare a presentation about the selected research paper.
 
 ### Week 17 — December 21–22, 2026
 **Final Submission and Defense**
 
-- Complete the application.
-- Finalize the README and reports.
+- Complete the final project documentation.
+- Update the README and reports.
+- Prepare the research paper presentation.
+- Prepare a working project demonstration.
 - Run final tests.
-- Prepare a working demonstration.
+- Review the project against Level A requirements.
 - Submit the GitHub repository link.
 - Submit the final commit hash.
 - Explain the architecture and tools during the defense.

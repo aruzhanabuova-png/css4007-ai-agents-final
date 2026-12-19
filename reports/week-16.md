@@ -8,6 +8,8 @@ First, I tested the main features using real user requests. I checked adding tas
 
 I also tested free time and schedule conflicts.
 
+I added a new feature to move tasks to another date and time. The AI checks if the new time is available and asks me before saving the changes.
+
 Then, I checked the confirmation system. The AI asked me before making changes. I tested both "yes" and "no" answers.
 
 I tested the task progress feature. The AI correctly showed that 3 out of 6 tasks were completed (50%).
@@ -18,12 +20,12 @@ At the end, I ran all automated tests using pytest. All 135 tests passed with no
 
 ## Important Commits
 
-- Commit hash: To be added.
-- Description: Week 16: Test and improve AI agent security and reliability.
+- Commit hash: `447f136`
+- Description: Week 16: Test and improve AI Smart Personal Planner.
 
-The changes include improved AI instructions, prompt injection protection, and testing of the main project functions.
+This commit includes updated AI instructions, prompt injection protection, improvements to task scheduling, and test updates.
 
-The changes will be committed and pushed to GitHub as my Week 16 progress.
+The changes were successfully committed to Git.
 
 ## Current Functionality
 
