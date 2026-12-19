@@ -681,6 +681,281 @@ def save_plan(plan):
         "message": "Plan saved successfully."
     }
 
+# Проверяем возможность переноса задачи на выбранное время
+def move_task(task_id, new_date, new_start_time, new_end_time):
+
+    # Проверяем ID, дату и время
+    validate_task_id(task_id)
+    validate_date(new_date, required=True)
+
+    # Проверяем, что дата не прошла
+    today = datetime.now().date().isoformat()
+
+    if new_date < today:
+        raise ValueError("Cannot move a task to a past date.")
+
+    start, end = validate_time_interval(
+        new_start_time, new_end_time
+    )
+
+    # Получаем информацию о задаче
+    with sqlite3.connect(DB_PATH) as connection:
+
+        task = connection.execute("""
+            SELECT deadline, status, duration_minutes
+            FROM tasks
+            WHERE id = ?
+        """, (task_id,)).fetchone()
+
+        if task is None:
+            raise ValueError("Task not found.")
+
+        if task[1] != "pending":
+            raise ValueError("Task is already completed.")
+
+        # Проверяем дедлайн
+        if task[0] and new_date > task[0]:
+            raise ValueError(
+                "Task cannot be scheduled after its deadline."
+            )
+
+        # Получаем старое расписание
+        old_schedule = connection.execute("""
+            SELECT id, task_id, date, start_time, end_time
+            FROM schedule
+            WHERE task_id = ?
+            ORDER BY date, start_time
+        """, (task_id,)).fetchall()
+
+        if len(old_schedule) != 1:
+            raise ValueError(
+                "Task must have exactly one scheduled time block to move."
+            )
+
+        old = old_schedule[0]
+
+        # Проверяем продолжительность
+        old_duration = (
+            datetime.strptime(old[4], "%H:%M")
+            - datetime.strptime(old[3], "%H:%M")
+        ).total_seconds() / 60
+
+        new_duration = (
+            end - start
+        ).total_seconds() / 60
+
+        if old_duration != new_duration:
+            raise ValueError(
+                "New time must have the same duration as the current schedule."
+            )
+
+        # Проверяем доступность пользователя
+        availability = connection.execute("""
+            SELECT start_time, end_time
+            FROM availability
+            WHERE date = ?
+            ORDER BY start_time
+        """, (new_date,)).fetchall()
+
+        current = start
+
+        for available_start, available_end in availability:
+
+            a_start = datetime.strptime(
+                available_start, "%H:%M"
+            )
+            a_end = datetime.strptime(
+                available_end, "%H:%M"
+            )
+
+            if a_start <= current < a_end:
+                current = a_end
+
+            if current >= end:
+                break
+
+        if current < end:
+            raise ValueError("Time is outside user availability.")
+
+        # Проверяем конфликты с другими задачами
+        conflict = connection.execute("""
+            SELECT id FROM schedule
+            WHERE date = ?
+            AND start_time < ?
+            AND end_time > ?
+            AND id != ?
+        """, (
+            new_date,
+            new_end_time,
+            new_start_time,
+            old[0]
+        )).fetchone()
+
+        if conflict:
+            raise ValueError("Schedule conflict detected.")
+
+        # Проверяем занятое время
+        busy_conflict = connection.execute("""
+            SELECT id FROM busy_time
+            WHERE date = ?
+            AND start_time < ?
+            AND end_time > ?
+        """, (
+            new_date,
+            new_end_time,
+            new_start_time
+        )).fetchone()
+
+        if busy_conflict:
+            raise ValueError("Busy time conflict detected.")
+
+        # Возвращаем предложение без изменения базы данных
+        return {
+            "type": "move_task",
+            "task_id": task_id,
+            "old_schedule": old,
+            "new_schedule": {
+                "date": new_date,
+                "start_time": new_start_time,
+                "end_time": new_end_time
+            }
+        }
+
+
+def save_moved_task(proposal):
+    """Сохраняет подтвержденный перенос задачи."""
+
+    # Проверяем предложение
+    if not isinstance(proposal, dict):
+        raise ValueError("Invalid move proposal.")
+
+    task_id = proposal["task_id"]
+    old = proposal["old_schedule"]
+    new = proposal["new_schedule"]
+
+    with sqlite3.connect(DB_PATH) as connection:
+
+        connection.execute("BEGIN IMMEDIATE")
+
+        # Проверяем, не изменилось ли старое расписание
+        current = connection.execute("""
+            SELECT id, task_id, date, start_time, end_time
+            FROM schedule
+            WHERE id = ? AND task_id = ?
+        """, (old[0], task_id)).fetchone()
+
+        if current != tuple(old):
+            raise ValueError("Schedule has changed. Try again.")
+
+        # Повторно проверяем задачу и дедлайн
+        task = connection.execute("""
+            SELECT deadline, status
+            FROM tasks
+            WHERE id = ?
+        """, (task_id,)).fetchone()
+
+        if task is None or task[1] != "pending":
+            raise ValueError("Task is not available.")
+
+        if task[0] and new["date"] > task[0]:
+            raise ValueError("New date exceeds the deadline.")
+
+        # Проверяем новое время
+        validate_date(new["date"], required=True)
+
+        # Проверяем, что новая дата не прошла
+        today = datetime.now().date().isoformat()
+
+        if new["date"] < today:
+            raise ValueError("Cannot move a task to a past date.")
+
+        start, end = validate_time_interval(
+            new["start_time"], new["end_time"]
+        )
+
+        old_duration = (
+            datetime.strptime(old[4], "%H:%M")
+            - datetime.strptime(old[3], "%H:%M")
+        ).total_seconds()
+
+        new_duration = (end - start).total_seconds()
+
+        if old_duration != new_duration:
+            raise ValueError("Task duration cannot be changed.")
+
+        # Проверяем доступность пользователя
+        availability = connection.execute("""
+            SELECT start_time, end_time
+            FROM availability
+            WHERE date = ?
+            ORDER BY start_time
+        """, (new["date"],)).fetchall()
+
+        current_time = start
+
+        for a, b in availability:
+            a = datetime.strptime(a, "%H:%M")
+            b = datetime.strptime(b, "%H:%M")
+
+            if a <= current_time < b:
+                current_time = b
+
+            if current_time >= end:
+                break
+
+        if current_time < end:
+            raise ValueError("Time is outside user availability.")
+
+        # Проверяем другие задачи
+        conflict = connection.execute("""
+            SELECT id FROM schedule
+            WHERE date = ?
+            AND start_time < ?
+            AND end_time > ?
+            AND id != ?
+        """, (
+            new["date"],
+            new["end_time"],
+            new["start_time"],
+            old[0]
+        )).fetchone()
+
+        if conflict:
+            raise ValueError("Schedule conflict detected.")
+
+        # Проверяем занятое время
+        busy = connection.execute("""
+            SELECT id FROM busy_time
+            WHERE date = ?
+            AND start_time < ?
+            AND end_time > ?
+        """, (
+            new["date"],
+            new["end_time"],
+            new["start_time"]
+        )).fetchone()
+
+        if busy:
+            raise ValueError("Busy time conflict detected.")
+
+        # Обновляем существующую запись
+        connection.execute("""
+            UPDATE schedule
+            SET date = ?, start_time = ?, end_time = ?
+            WHERE id = ?
+        """, (
+            new["date"],
+            new["start_time"],
+            new["end_time"],
+            old[0]
+        ))
+
+    return {
+        "saved_count": 1,
+        "message": "Task moved successfully."
+    }
+
+
 # Получаем прогресс пользователя
 def get_progress():
 

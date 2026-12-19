@@ -262,9 +262,9 @@ def test_tool_permissions():
         TOOL_SCHEMAS
     )
 
-    assert len(READ_ONLY_TOOLS) == 6
-    assert len(WRITE_TOOLS) == 4
-    assert len(ALLOWED_TOOLS) == 10
+    assert len(READ_ONLY_TOOLS) == 7
+    assert len(WRITE_TOOLS) == 5
+    assert len(ALLOWED_TOOLS) == 12
 
     assert READ_ONLY_TOOLS.isdisjoint(WRITE_TOOLS)
     assert ALLOWED_TOOLS == set(TOOL_FUNCTIONS)
@@ -276,7 +276,6 @@ def test_forbidden_internal_tools():
 
     forbidden_tools = [
         "delete_task",
-        "update_deadline",
         "save_plan",
         "save_rescheduled_plan",
         "create_database"
@@ -450,3 +449,43 @@ def test_approval_bypass():
     assert result["success"] is False
     assert result["error"] == "Unexpected argument: approved"
     assert database.get_tasks() == []
+
+# WEEK 16 — UPDATE DEADLINE
+
+# Проверяем изменение дедлайна с подтверждением
+def test_update_deadline_tool():
+    task_id = database.add_task(
+        "Study Mathematics",
+        "Study",
+        "2026-12-10",
+        "high",
+        120
+    )
+
+    result = execute_tool("update_deadline", {
+        "task_id": task_id,
+        "new_deadline": "2026-12-21"
+    }, approved=True)
+
+    assert result["success"] is True
+    assert database.get_tasks()[0][3] == "2026-12-21"
+
+
+# Проверяем запрет изменения дедлайна без подтверждения
+def test_update_deadline_without_approval():
+    task_id = database.add_task(
+        "Study Mathematics",
+        "Study",
+        "2026-12-10",
+        "high",
+        120
+    )
+
+    result = execute_tool("update_deadline", {
+        "task_id": task_id,
+        "new_deadline": "2026-12-21"
+    })
+
+    assert result["success"] is False
+    assert result["error"] == "User approval is required."
+    assert database.get_tasks()[0][3] == "2026-12-10"

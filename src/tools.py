@@ -82,6 +82,25 @@ TOOLS = [
         "strict": True
     },
 
+        {
+        "type": "function",
+        "name": "update_deadline",
+        "description": "Change the deadline of an existing task.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "integer"},
+                "new_deadline": {
+                    "type": ["string", "null"],
+                    "description": "New deadline in YYYY-MM-DD format, or null."
+                }
+            },
+            "required": ["task_id", "new_deadline"],
+            "additionalProperties": False
+        },
+        "strict": True
+    },
+
     # Добавляем доступное время пользователя
     {
         "type": "function",
@@ -246,6 +265,34 @@ TOOLS = [
         },
         "strict": True
     },
+
+    # Переносим задачу на выбранное пользователем время
+    {
+        "type": "function",
+        "name": "move_task",
+        "description": (
+            "Check whether a task can be moved "
+            "to a user-selected date and time. "
+            "Does not save changes."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "integer"},
+                "new_date": {"type": "string"},
+                "new_start_time": {"type": "string"},
+                "new_end_time": {"type": "string"}
+            },
+            "required": [
+                "task_id",
+                "new_date",
+                "new_start_time",
+                "new_end_time"
+            ],
+            "additionalProperties": False
+        },
+        "strict": True
+    },
 ]
 
 
@@ -255,12 +302,14 @@ TOOL_FUNCTIONS = {
     "get_tasks": database.get_tasks,
     "complete_task": database.complete_task,
     "update_priority": database.update_priority,
+    "update_deadline": database.update_deadline,
     "add_availability": database.add_availability,
     "check_free_time": database.check_free_time,
     "create_plan": database.create_plan,
     "get_schedule": database.get_schedule,
     "get_progress": database.get_progress,
     "reschedule_tasks": database.reschedule_tasks,
+    "move_task": database.move_task,
 }
 
 # Инструменты чтения и анализа данных
@@ -271,6 +320,7 @@ READ_ONLY_TOOLS = {
     "get_schedule",
     "get_progress",
     "reschedule_tasks",
+    "move_task",
 }
 
 # Инструменты, изменяющие базу данных
@@ -278,6 +328,7 @@ WRITE_TOOLS = {
     "add_task",
     "complete_task",
     "update_priority",
+    "update_deadline",
     "add_availability",
 }
 

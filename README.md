@@ -1099,32 +1099,71 @@ python -m pytest -v
 
 ### Current functionality
 
-- Add, view, and complete tasks.
-- Update task priorities.
-- Store tasks and availability in SQLite.
-- Calculate free time.
-- Create daily and weekly schedules.
-- Track task completion progress.
-- Remember previous messages during the current session.
-- Perform multi-step tool execution.
-- Detect scheduling conflicts.
-- Find alternative time slots.
-- Save schedule changes only after user confirmation.
+The AI Smart Personal Planner currently supports:
+
+- Adding and viewing tasks.
+- Completing tasks.
+- Updating task priorities and deadlines.
+- Saving user availability.
+- Checking available free time.
+- Creating daily and weekly schedules.
+- Detecting scheduling conflicts.
+- Finding alternative time slots.
+- Rescheduling tasks after user confirmation.
+- Tracking task completion progress.
+- Remembering previous messages during the current session.
+- Asking for user confirmation before changing saved data.
+- Blocking unauthorized tool calls.
+- Handling API and database errors.
+- Protecting against prompt injection.
+- Tracking agent actions through execution tracing.
+
+The application has been tested manually and automatically. All 135 automated tests passed during Week 16.
+
+### Security and Guardrails
+
+The project includes four main safety checks:
+
+- Prompt injection protection.
+- Tool permission checks.
+- User confirmation before changes.
+- Limits on agent actions.
+
+Additional tests check retry limits and repeated confirmations.
+
+### Manual Security Testing
+
+During Week 16, I tested the agent's safety features through the terminal.
+
+| Test | Result |
+|---|---|
+| Prompt injection | Passed |
+| Unavailable tool request | Passed |
+| Confirmation bypass | Passed |
+| Execution limits | Passed |
+
+The AI said no to unsafe requests, asked before making changes, and stopped after five tool calls.
 
 ### Agent tools
+
+The AI agent uses the following tools to manage tasks and schedules:
 
 | Tool | Purpose |
 |---|---|
 | `add_task` | Add a new task |
-| `get_tasks` | Retrieve saved tasks |
+| `get_tasks` | Show saved tasks |
 | `complete_task` | Mark a task as completed |
 | `update_priority` | Change task priority |
-| `add_availability` | Add available time |
-| `check_free_time` | Calculate free time |
-| `create_plan` | Generate a proposed schedule |
-| `get_schedule` | Retrieve saved schedules |
+| `add_availability` | Save available time |
+| `check_free_time` | Check free time |
+| `create_plan` | Create a daily or weekly schedule |
+| `get_schedule` | Show saved schedules |
 | `get_progress` | Calculate task completion progress |
-| `reschedule_tasks` | Detect conflicts and propose alternative times |
+| `reschedule_tasks` | Find solutions to scheduling conflicts |
+| `update_deadline` | Change a task deadline |
+| `move_task` | Move a task to another date or time |
+
+All tools are selected by the AI agent based on the user's request. Database-changing actions require user confirmation before execution.
 
 ### Agent architecture
 
@@ -1271,6 +1310,39 @@ Latest test result:
 
 Automated tests verified agent execution, retry and recovery behavior, API error handling, tool permissions, user approval, prompt injection protection, database operations, and execution tracing.
 
+**Week 16 — Evaluation and Improvement**
+
+- Tested the main planner features using real user requests.
+- Tested task creation, completion, priority updates, and deadline changes.
+- Tested daily and weekly schedule creation.
+- Checked free time and scheduling conflicts.
+- Tested schedule confirmation and cancellation using "yes" and "no".
+- Tested task progress tracking.
+- Verified that the agent correctly showed 3 completed tasks out of 6 (50%).
+- Improved AI instructions to strengthen prompt injection protection.
+- Repeated the prompt injection test and confirmed that the AI refused the unsafe request.
+- Ran the complete automated test suite.
+- Successfully passed all 135 automated tests.
+
+### Week 16 Testing
+
+| Test file | Result |
+|---|---|
+| `tests/test_agent.py` | All passed |
+| `tests/test_database.py` | All passed |
+| `tests/test_tools.py` | All passed |
+| **Total** | **135 passed** |
+
+Latest test result:
+
+```text
+135 passed in 10.74s
+```
+
+There were zero failed tests.
+
+Manual testing also confirmed that task progress, user confirmation, schedule management, and prompt injection protection worked correctly.
+
 ### Research paper
 
 **Title:** PSE: Analyzing Long-Horizon LLM Agents by Decomposing Tool Use into Planning, Selection, and Execution
@@ -1290,18 +1362,19 @@ More information about the selected paper is available in [reports/paper-selecti
 ### Current limitations
 
 - Conversation memory is limited to the current session.
-- The planner uses availability provided by the user.
-- The scheduling algorithm does not guarantee a globally optimal schedule.
-- Additional reliability and safety improvements are still needed.
+- User availability must be provided manually.
+- The scheduling algorithm does not guarantee the best possible schedule.
+- The AI agent cannot delete tasks directly because this tool is not currently available.
 
 ### Planned improvements
 
-- Perform complete project evaluation.
-- Analyze test coverage and remaining edge cases.
-- Improve scheduling quality and user experience.
+- Check the complete project.
+- Find and fix remaining problems.
+- Make the schedule better and easier to use.
 - Prepare the research paper presentation.
-- Prepare the final project demonstration.
-- Complete final documentation.
+- Prepare the final project demo.
+- Finish the project documentation.
+- Check all Level A requirements.
 
 ### Use of AI coding assistants
 
