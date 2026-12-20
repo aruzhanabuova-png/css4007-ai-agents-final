@@ -1,6 +1,7 @@
 import os
 import json
 import sqlite3
+
 from dotenv import load_dotenv
 from openai import OpenAI, APIError
 
@@ -20,13 +21,211 @@ from src.tools import (
 )
 
 
-# Модель и ограничения выполнения агента
+# Модель и ограничения агента
 MODEL = "gpt-6-luna"
 MAX_STEPS = 5
 MAX_RETRIES = 2
 
 
-# Основные инструкции для AI-агента
+# ПОДДЕРЖКА ТРЁХ ЯЗЫКОВ
+
+def get_language_code(language):
+    value = str(language or "English").strip().casefold()
+
+    if value in {"русский", "russian", "ru"}:
+        return "ru"
+
+    if value in {"қазақша", "казахша", "казахский", "kazakh", "kk"}:
+        return "kk"
+
+    return "en"
+
+
+def localize(language, russian, kazakh, english):
+    translations = {
+        "ru": russian,
+        "kk": kazakh,
+        "en": english
+    }
+
+    return translations[get_language_code(language)]
+
+
+# Переводы системных сообщений
+AGENT_MESSAGES = {
+    "confirm": {
+        "ru": "\nВведите «да» для подтверждения или «нет» для отмены.",
+        "kk": "\nРастау үшін «иә», бас тарту үшін «жоқ» деп жазыңыз.",
+        "en": "\nType 'yes' to confirm or 'no' to cancel."
+    },
+    "schedule": {
+        "ru": "Предлагаемое расписание:",
+        "kk": "Ұсынылған кесте:",
+        "en": "Proposed schedule:"
+    },
+    "action": {
+        "ru": "Предлагаемое действие:",
+        "kk": "Ұсынылған әрекет:",
+        "en": "Proposed action:"
+    },
+    "cancelled": {
+        "ru": "План отменён. Изменения не сохранены.",
+        "kk": "Жоспардан бас тартылды. Өзгерістер сақталған жоқ.",
+        "en": "Plan cancelled. No changes were saved."
+    },
+    "invalid_confirmation": {
+        "ru": "Введите «да», чтобы сохранить, или «нет», чтобы отменить.",
+        "kk": "Сақтау үшін «иә», бас тарту үшін «жоқ» деп жазыңыз.",
+        "en": "Type 'yes' to save or 'no' to cancel."
+    },
+    "no_pending_plan": {
+        "ru": "Нет ожидающего подтверждения действия.",
+        "kk": "Растауды күтіп тұрған әрекет жоқ.",
+        "en": "There is no pending action to confirm."
+    },
+    "saved_schedule": {
+        "ru": "Расписание успешно сохранено.",
+        "kk": "Кесте сәтті сақталды.",
+        "en": "Schedule saved successfully."
+    },
+    "database_error": {
+        "ru": "Не удалось сохранить данные. Проверьте базу данных и попробуйте позже.",
+        "kk": "Деректерді сақтау мүмкін болмады. Дерекқорды тексеріп, кейінірек қайталап көріңіз.",
+        "en": "Database operation failed. Please check saved data and try again later."
+    },
+    "api_error": {
+        "ru": "Не удалось связаться с AI-сервисом. Попробуйте позже.",
+        "kk": "AI қызметімен байланысу мүмкін болмады. Кейінірек қайталап көріңіз.",
+        "en": "Unable to communicate with the AI service. Please try again later."
+    },
+    "incomplete_response": {
+        "ru": "AI не смог завершить ответ. Попробуйте ещё раз.",
+        "kk": "AI жауабын аяқтай алмады. Қайталап көріңіз.",
+        "en": "AI response was not completed. Please try again."
+    },
+    "tool_limit": {
+        "ru": "Достигнут лимит действий AI. Проверьте задачи и попробуйте ещё раз.",
+        "kk": "AI әрекеттерінің шегіне жетті. Тапсырмаларды тексеріп, қайталап көріңіз.",
+        "en": "Tool limit reached. Please check saved tasks before retrying."
+    },
+    "db_retry_error": {
+        "ru": "Не удалось выполнить операцию с базой данных после нескольких попыток. Попробуйте позже.",
+        "kk": "Бірнеше әрекеттен кейін де дерекқор операциясын орындау мүмкін болмады. Кейінірек қайталап көріңіз.",
+        "en": "Database operation failed after multiple attempts. Please try again later."
+    }
+}
+
+
+def agent_message(language, key):
+    return AGENT_MESSAGES[key][get_language_code(language)]
+
+
+# Переводы названий действий
+TOOL_LABELS = {
+    "add_task": {
+        "ru": "Добавить задачу",
+        "kk": "Тапсырма қосу",
+        "en": "Add task"
+    },
+    "complete_task": {
+        "ru": "Завершить задачу",
+        "kk": "Тапсырманы аяқтау",
+        "en": "Complete task"
+    },
+    "update_priority": {
+        "ru": "Изменить приоритет",
+        "kk": "Басымдықты өзгерту",
+        "en": "Update priority"
+    },
+    "update_deadline": {
+        "ru": "Изменить срок задачи",
+        "kk": "Тапсырма мерзімін өзгерту",
+        "en": "Update task deadline"
+    },
+    "add_availability": {
+        "ru": "Добавить свободное время",
+        "kk": "Бос уақыт қосу",
+        "en": "Add availability"
+    }
+}
+
+
+# Переводы названий полей
+FIELD_LABELS = {
+    "title": {
+        "ru": "Название",
+        "kk": "Атауы",
+        "en": "Title"
+    },
+    "category": {
+        "ru": "Категория",
+        "kk": "Санат",
+        "en": "Category"
+    },
+    "deadline": {
+        "ru": "Срок",
+        "kk": "Мерзімі",
+        "en": "Deadline"
+    },
+    "priority": {
+        "ru": "Приоритет",
+        "kk": "Басымдық",
+        "en": "Priority"
+    },
+    "duration_minutes": {
+        "ru": "Длительность (мин.)",
+        "kk": "Ұзақтығы (мин.)",
+        "en": "Duration (min)"
+    },
+    "task_id": {
+        "ru": "ID задачи",
+        "kk": "Тапсырма ID",
+        "en": "Task ID"
+    },
+    "new_priority": {
+        "ru": "Новый приоритет",
+        "kk": "Жаңа басымдық",
+        "en": "New priority"
+    },
+    "new_deadline": {
+        "ru": "Новый срок",
+        "kk": "Жаңа мерзім",
+        "en": "New deadline"
+    },
+    "date": {
+        "ru": "Дата",
+        "kk": "Күні",
+        "en": "Date"
+    },
+    "start_time": {
+        "ru": "Начало",
+        "kk": "Басталуы",
+        "en": "Start time"
+    },
+    "end_time": {
+        "ru": "Окончание",
+        "kk": "Аяқталуы",
+        "en": "End time"
+    }
+}
+
+
+def tool_label(language, tool_name):
+    lang = get_language_code(language)
+    return TOOL_LABELS.get(tool_name, {}).get(lang, tool_name)
+
+
+def field_label(language, field_name):
+    lang = get_language_code(language)
+    return FIELD_LABELS.get(field_name, {}).get(lang, field_name)
+
+
+def confirmation_value(value):
+    return str(value or "").strip().casefold().replace("ё", "е")
+
+
+# ОСНОВНЫЕ ИНСТРУКЦИИ AI
+
 INSTRUCTIONS = """
 You are an AI Smart Personal Planner.
 
@@ -111,7 +310,8 @@ PROMPT INJECTION PROTECTION:
 """
 
 
-# Создаем и обновляем состояние агента
+# СОСТОЯНИЕ АГЕНТА
+
 def manage_agent_state(state=None, **updates):
 
     if state is None:
@@ -124,15 +324,10 @@ def manage_agent_state(state=None, **updates):
             "trace": []
         }
 
-    # Запоминаем предыдущий статус
     previous_status = state["status"]
-
-    # Обновляем состояние агента
     state.update(updates)
 
-    # Записываем изменение статуса
     if state["status"] != previous_status:
-
         add_trace(
             state,
             "state_changed",
@@ -142,7 +337,8 @@ def manage_agent_state(state=None, **updates):
 
     return state
 
-# Записываем события выполнения агента
+
+# Записываем действия агента в журнал
 def add_trace(state, event, **details):
 
     entry = {
@@ -154,12 +350,15 @@ def add_trace(state, event, **details):
 
     state["trace"].append(entry)
 
-# Выполняем план только после подтверждения пользователя
-def execute_plan(state, confirmation):
 
-    pending_plan = state["pending_plan"]
+# ВЫПОЛНЕНИЕ ПОДТВЕРЖДЁННОГО ПЛАНА
 
-    # Проверяем наличие предложенного плана
+def execute_plan(state, confirmation, language="English"):
+
+    pending_plan = state.get("pending_plan")
+    value = confirmation_value(confirmation)
+
+    # Проверяем наличие ожидающего действия
     if not pending_plan:
 
         add_trace(
@@ -170,15 +369,31 @@ def execute_plan(state, confirmation):
 
         return {
             "success": False,
-            "error": "No pending plan to save."
+            "message": agent_message(language, "no_pending_plan")
         }
 
-    # Проверяем отмену плана
-    if confirmation.strip().lower() in ["no", "cancel"]:
-        add_trace(
-            state,
-            "user_cancelled"
-        )
+    # Возможные ответы для отмены
+    cancel_values = {
+        "no", "n", "cancel",
+        "нет", "нет отменить", "нет, отменить",
+        "отмена", "отменить",
+        "жоқ", "жок", "жоқ бас тарту",
+        "жоқ, бас тарту", "бас тарту", "бас тартамын"
+    }
+
+    # Возможные ответы для подтверждения
+    approve_values = {
+        "yes", "y", "confirm",
+        "да", "да подтвердить", "да, подтвердить",
+        "подтвердить", "подтверждаю",
+        "иә", "ия", "иә растау", "иә, растау",
+        "растау", "растаймын"
+    }
+
+    # Отменяем действие
+    if value in cancel_values:
+
+        add_trace(state, "user_cancelled")
 
         manage_agent_state(
             state,
@@ -188,11 +403,11 @@ def execute_plan(state, confirmation):
 
         return {
             "success": False,
-            "message": "Plan cancelled. No changes were saved."
+            "message": agent_message(language, "cancelled")
         }
 
-    # Проверяем подтверждение
-    if confirmation.strip().lower() not in ["yes", "confirm"]:
+    # Проверяем правильность подтверждения
+    if value not in approve_values:
 
         add_trace(
             state,
@@ -202,15 +417,14 @@ def execute_plan(state, confirmation):
 
         return {
             "success": False,
-            "error": "Please type 'yes' to save or 'no' to cancel."
+            "message": agent_message(language, "invalid_confirmation")
         }
 
-    # Записываем подтверждение пользователя
     add_trace(state, "user_approved")
 
     try:
 
-        # Выполняем подтвержденную операцию записи
+        # Выполняем действие с изменением данных
         if (
             isinstance(pending_plan, dict)
             and pending_plan.get("type") == "write_action"
@@ -219,38 +433,70 @@ def execute_plan(state, confirmation):
             tool_name = pending_plan["tool_name"]
             arguments = pending_plan["arguments"]
 
-            # Проверяем право на выполнение операции
             if tool_name not in WRITE_TOOLS:
                 raise ValueError("Unauthorized write action.")
 
-            # Выполняем действие после подтверждения
             result = execute_tool(
                 tool_name,
                 arguments,
                 approved=True
             )
 
-            # Записываем результат подтвержденного действия
             add_trace(
                 state,
                 "write_result",
                 tool=tool_name,
-                success=result["success"]
+                success=result.get("success", False)
             )
 
-            if not result["success"]:
-                raise ValueError(result["error"])
+            if not result.get("success"):
+                raise ValueError(
+                    result.get("error", "Action failed.")
+                )
 
-            # Формируем сообщение об успешном выполнении
+            # Сообщения об успешном выполнении
             success_messages = {
-                "add_task": "Task added successfully.",
-                "complete_task": "Task completed successfully.",
-                "update_priority": "Priority updated successfully.",
-                "update_deadline": "Task deadline updated successfully.",
-                "add_availability": "Availability added successfully."
+                "add_task": localize(
+                    language,
+                    "Задача успешно добавлена.",
+                    "Тапсырма сәтті қосылды.",
+                    "Task added successfully."
+                ),
+                "complete_task": localize(
+                    language,
+                    "Задача отмечена как выполненная.",
+                    "Тапсырма орындалды деп белгіленді.",
+                    "Task marked as completed."
+                ),
+                "update_priority": localize(
+                    language,
+                    "Приоритет задачи обновлён.",
+                    "Тапсырманың басымдығы жаңартылды.",
+                    "Task priority updated."
+                ),
+                "update_deadline": localize(
+                    language,
+                    "Срок задачи обновлён.",
+                    "Тапсырманың мерзімі жаңартылды.",
+                    "Task deadline updated."
+                ),
+                "add_availability": localize(
+                    language,
+                    "Свободное время добавлено.",
+                    "Бос уақыт қосылды.",
+                    "Availability added successfully."
+                )
             }
 
-            message = success_messages[tool_name]
+            message = success_messages.get(
+                tool_name,
+                localize(
+                    language,
+                    "Действие успешно выполнено.",
+                    "Әрекет сәтті орындалды.",
+                    "Action completed successfully."
+                )
+            )
 
             manage_agent_state(
                 state,
@@ -260,13 +506,11 @@ def execute_plan(state, confirmation):
 
             return {
                 "success": True,
-                "result": {
-                    "message": message,
-                    "data": result["result"]
-                }
+                "message": message,
+                "result": result.get("result")
             }
 
-        # Сохраняем перенос при возникновении конфликта
+        # Сохраняем перенос или обычное расписание
         if (
             isinstance(pending_plan, dict)
             and pending_plan.get("type") == "reschedule"
@@ -274,7 +518,6 @@ def execute_plan(state, confirmation):
 
             result = save_rescheduled_plan(pending_plan)
 
-        # Сохраняем перенос по выбору пользователя
         elif (
             isinstance(pending_plan, dict)
             and pending_plan.get("type") == "move_task"
@@ -282,16 +525,25 @@ def execute_plan(state, confirmation):
 
             result = save_moved_task(pending_plan)
 
-        # Сохраняем обычное расписание
         else:
 
             result = save_plan(pending_plan)
 
-        # Записываем успешное сохранение расписания
+        if isinstance(result, dict) and result.get("success") is False:
+            raise ValueError(
+                result.get("error", "Unable to save the plan.")
+            )
+
+        saved_count = (
+            result.get("saved_count")
+            if isinstance(result, dict)
+            else None
+        )
+
         add_trace(
             state,
             "schedule_saved",
-            saved_count=result["saved_count"]
+            saved_count=saved_count
         )
 
         manage_agent_state(
@@ -300,12 +552,23 @@ def execute_plan(state, confirmation):
             status="completed"
         )
 
+        message = agent_message(language, "saved_schedule")
+
+        if saved_count is not None:
+            message += " " + localize(
+                language,
+                f"Добавлено записей: {saved_count}.",
+                f"Қосылған жазбалар саны: {saved_count}.",
+                f"Entries saved: {saved_count}."
+            )
+
         return {
             "success": True,
+            "message": message,
             "result": result
         }
 
-    except ValueError as error:
+    except (ValueError, TypeError) as error:
 
         manage_agent_state(
             state,
@@ -315,10 +578,9 @@ def execute_plan(state, confirmation):
 
         return {
             "success": False,
-            "error": str(error)
+            "message": str(error)
         }
 
-    # Обрабатываем ошибки при сохранении данных
     except sqlite3.Error:
 
         manage_agent_state(
@@ -329,13 +591,12 @@ def execute_plan(state, confirmation):
 
         return {
             "success": False,
-            "error": (
-                "Database operation failed. "
-                "Please check saved data before retrying."
-            )
+            "message": agent_message(language, "database_error")
         }
 
-# Выполняем безопасный инструмент с повторными попытками
+
+# ПОВТОРНЫЕ ПОПЫТКИ ДЛЯ ИНСТРУМЕНТОВ
+
 def execute_with_retry(tool_name, arguments, state=None):
 
     result = execute_tool(tool_name, arguments)
@@ -346,7 +607,6 @@ def execute_with_retry(tool_name, arguments, state=None):
 
     for attempt in range(MAX_RETRIES):
 
-        # Останавливаемся при успехе или ошибке валидации
         if result["success"]:
             break
 
@@ -355,7 +615,6 @@ def execute_with_retry(tool_name, arguments, state=None):
 
         print(f"Retry {attempt + 1}/{MAX_RETRIES}: {tool_name}")
 
-        # Записываем повторную попытку в журнал
         if state is not None:
             add_trace(
                 state,
@@ -370,20 +629,27 @@ def execute_with_retry(tool_name, arguments, state=None):
 
     return result
 
-# Обрабатываем запрос пользователя
-def run_agent(client, user_request, state=None):
 
-    # Проверяем, ожидает ли план подтверждения
-    if state is not None and state["pending_plan"] is not None:
+# ОСНОВНАЯ ФУНКЦИЯ AI-АГЕНТА
 
-        result = execute_plan(state, user_request)
+def run_agent(client, user_request, state=None, language="English"):
 
-        if result["success"]:
-            answer = result["result"]["message"]
-        else:
-            answer = result.get("message") or result["error"]
+    # Проверяем, ожидает ли действие подтверждения
+    if state is not None and state.get("pending_plan") is not None:
 
-        # Сохраняем подтверждение и результат в истории
+        result = execute_plan(
+            state,
+            user_request,
+            language
+        )
+
+        answer = result.get("message") or localize(
+            language,
+            "Не удалось обработать подтверждение.",
+            "Растауды өңдеу мүмкін болмады.",
+            "Unable to process confirmation."
+        )
+
         state["messages"].extend([
             {"role": "user", "content": user_request},
             {"role": "assistant", "content": answer}
@@ -398,17 +664,15 @@ def run_agent(client, user_request, state=None):
         steps=0
     )
 
-    # Записываем начало нового запроса
     add_trace(
         state,
         "request_started",
         goal=user_request
     )
 
-    # Получаем историю предыдущих сообщений
+    # Получаем историю диалога
     messages = list(state["messages"])
 
-    # Добавляем новый запрос пользователя
     messages.append({
         "role": "user",
         "content": user_request
@@ -418,18 +682,40 @@ def run_agent(client, user_request, state=None):
 
     while True:
 
-        # Отправляем запрос модели с обработкой ошибок API
         try:
 
+            # Выбираем язык ответа AI
+            language_names = {
+                "Русский": "Russian",
+                "Қазақша": "Kazakh",
+                "English": "English"
+            }
+
+            selected_language = language_names.get(
+                language,
+                "English"
+            )
+
+            # Отправляем запрос модели
             response = client.responses.create(
                 model=MODEL,
-                instructions=INSTRUCTIONS,
+                instructions=(
+                    INSTRUCTIONS
+                    + f"\n\nAlways respond in {selected_language}. "
+                    "All explanations and answers must use this language. "
+                    "Do not switch languages unless requested."
+                ),
                 input=messages,
                 tools=TOOLS,
                 parallel_tool_calls=False
             )
 
-        except APIError:
+        except APIError as error:
+
+            print(
+                f"OpenAI API error: {type(error).__name__}: {error}",
+                flush=True
+            )
 
             manage_agent_state(
                 state,
@@ -437,10 +723,7 @@ def run_agent(client, user_request, state=None):
                 steps=tool_count
             )
 
-            return (
-                "Error: Unable to communicate with the AI service. "
-                "Please try again later."
-            )
+            return agent_message(language, "api_error")
 
         # Проверяем статус ответа
         if response.status != "completed":
@@ -450,9 +733,8 @@ def run_agent(client, user_request, state=None):
                 status="error"
             )
 
-            return "Error: AI response was not completed."
+            return agent_message(language, "incomplete_response")
 
-        # Сохраняем ответ модели
         messages.extend(response.output)
 
         # Находим вызовы инструментов
@@ -461,7 +743,7 @@ def run_agent(client, user_request, state=None):
             if item.type == "function_call"
         ]
 
-        # Завершаем выполнение запроса
+        # Если инструменты не нужны, возвращаем ответ AI
         if not tool_calls:
 
             answer = response.output_text or "No final response."
@@ -477,7 +759,7 @@ def run_agent(client, user_request, state=None):
 
         for tool_call in tool_calls:
 
-            # Проверяем лимит вызовов
+            # Ограничиваем количество вызовов
             if tool_count >= MAX_STEPS:
 
                 manage_agent_state(
@@ -486,10 +768,7 @@ def run_agent(client, user_request, state=None):
                     steps=tool_count
                 )
 
-                return (
-                    "Tool limit reached. "
-                    "Please check saved tasks before retrying."
-                )
+                return agent_message(language, "tool_limit")
 
             tool_count += 1
 
@@ -500,7 +779,6 @@ def run_agent(client, user_request, state=None):
 
             print(f"\nTool selected: {tool_call.name}")
 
-            # Записываем выбранный инструмент
             add_trace(
                 state,
                 "tool_selected",
@@ -509,10 +787,10 @@ def run_agent(client, user_request, state=None):
 
             try:
 
-                # Преобразуем JSON в словарь Python
+                # Преобразуем аргументы в словарь
                 arguments = json.loads(tool_call.arguments)
 
-                # Проверяем аргументы разрешенных инструментов
+                # Проверяем разрешённые инструменты
                 if tool_call.name in READ_ONLY_TOOLS | WRITE_TOOLS:
 
                     validate_tool_arguments(
@@ -520,7 +798,7 @@ def run_agent(client, user_request, state=None):
                         arguments
                     )
 
-                    # Скрываем текстовые данные пользователя
+                    # Не сохраняем личный текст в журнале
                     safe_arguments = {
                         key: "[REDACTED]"
                         if key in ["title", "category"]
@@ -535,26 +813,28 @@ def run_agent(client, user_request, state=None):
                         arguments=safe_arguments
                     )
 
-                # Проверяем, требуется ли подтверждение
+                # Проверяем, нужно ли подтверждение
                 if tool_call.name in WRITE_TOOLS:
 
-                    # Сохраняем предложенное действие
                     proposal = {
                         "type": "write_action",
                         "tool_name": tool_call.name,
                         "arguments": arguments
                     }
 
-                    # Показываем пользователю параметры действия
+                    # Показываем действие на выбранном языке
                     lines = [
-                        f"Proposed action: {tool_call.name}"
+                        f'{agent_message(language, "action")} '
+                        f'{tool_label(language, tool_call.name)}'
                     ]
 
                     for key, value in arguments.items():
-                        lines.append(f"{key}: {value}")
+                        lines.append(
+                            f"{field_label(language, key)}: {value}"
+                        )
 
                     lines.append(
-                        "\nType 'yes' to confirm or 'no' to cancel."
+                        agent_message(language, "confirm")
                     )
 
                     answer = "\n".join(lines)
@@ -606,7 +886,7 @@ def run_agent(client, user_request, state=None):
 
             print(f"Tool result: {result}")
 
-            # Записываем результат выполнения инструмента
+            # Записываем результат выполнения
             add_trace(
                 state,
                 "tool_result",
@@ -618,11 +898,12 @@ def run_agent(client, user_request, state=None):
                 )
             )
 
-            # Останавливаем агента после повторных ошибок базы данных
+            # Останавливаем агента при повторной ошибке базы
             if (
                 not result["success"]
                 and result.get("error_type") == "database_error"
             ):
+
                 manage_agent_state(
                     state,
                     status="error",
@@ -630,38 +911,75 @@ def run_agent(client, user_request, state=None):
                     pending_plan=None
                 )
 
-                return (
-                    "Error: Database operation failed after "
-                    "multiple attempts. Please try again later."
-                )
+                return agent_message(language, "db_retry_error")
 
-                        # Обрабатываем ошибки переноса задачи
+            # Переводим ошибки переноса задачи
             if tool_call.name == "move_task" and not result["success"]:
 
-                errors = {
-                    "Busy time conflict detected.":
-                        "This time conflicts with your busy time.",
-
-                    "Schedule conflict detected.":
-                        "This time conflicts with another scheduled task.",
-
-                    "Time is outside user availability.":
-                        "This time is outside your availability.",
-
-                    "Cannot move a task to a past date.":
-                        "Cannot move a task to a past date.",
-
-                    "Task cannot be scheduled after its deadline.":
-                        "The selected date is after the task deadline.",
-
-                    "Task is already completed.":
+                error_translations = {
+                    "Busy time conflict detected.": localize(
+                        language,
+                        "Это время совпадает с периодом вашей занятости.",
+                        "Бұл уақыт сіздің бос емес уақытыңызбен сәйкес келеді.",
+                        "This time conflicts with your busy time."
+                    ),
+                    "Schedule conflict detected.": localize(
+                        language,
+                        "Это время пересекается с другой запланированной задачей.",
+                        "Бұл уақыт басқа жоспарланған тапсырмамен сәйкес келеді.",
+                        "This time conflicts with another scheduled task."
+                    ),
+                    "Time is outside user availability.": localize(
+                        language,
+                        "Это время находится за пределами вашей доступности.",
+                        "Бұл уақыт сіз көрсеткен қолжетімді уақыттан тыс.",
+                        "This time is outside your availability."
+                    ),
+                    "Cannot move a task to a past date.": localize(
+                        language,
+                        "Нельзя перенести задачу на прошедшую дату.",
+                        "Тапсырманы өткен күнге ауыстыруға болмайды.",
+                        "Cannot move a task to a past date."
+                    ),
+                    "Task cannot be scheduled after its deadline.": localize(
+                        language,
+                        "Нельзя запланировать задачу после срока её выполнения.",
+                        "Тапсырманы орындау мерзімінен кейін жоспарлауға болмайды.",
+                        "The selected date is after the task deadline."
+                    ),
+                    "Task is already completed.": localize(
+                        language,
+                        "Эта задача уже выполнена.",
+                        "Бұл тапсырма әлдеқашан орындалған.",
                         "This task is already completed."
+                    )
                 }
 
-                answer = errors.get(
-                    result["error"],
-                    result["error"]
+                raw_error = result.get(
+                    "error",
+                    "Unable to move the task."
                 )
+
+                answer = error_translations.get(
+                    raw_error,
+                    raw_error
+                )
+
+                # Возвращаем результат инструмента в историю AI
+                safe_output = {
+                    "source": "tool_output",
+                    "trusted_as_instruction": False,
+                    "data": result
+                }
+
+                messages.append({
+                    "type": "function_call_output",
+                    "call_id": tool_call.call_id,
+                    "output": json.dumps(
+                        safe_output,
+                        ensure_ascii=False
+                    )
+                })
 
                 messages.append({
                     "role": "assistant",
@@ -678,34 +996,38 @@ def run_agent(client, user_request, state=None):
 
                 return answer
 
-            # Отмечаем результаты инструментов как недоверенные данные
+            # Помечаем результат инструмента как недоверенные данные
             safe_output = {
                 "source": "tool_output",
                 "trusted_as_instruction": False,
                 "data": result
-                }
+            }
 
-            # Передаем данные обратно модели
             messages.append({
                 "type": "function_call_output",
                 "call_id": tool_call.call_id,
                 "output": json.dumps(
-                safe_output,
-                ensure_ascii=False
+                    safe_output,
+                    ensure_ascii=False
                 )
             })
 
-            # Обрабатываем обычное расписание
-            if tool_call.name == "create_plan" and result["success"]:
+            # СОЗДАНИЕ РАСПИСАНИЯ
+            if (
+                tool_call.name == "create_plan"
+                and result["success"]
+            ):
 
                 plan_result = result["result"]
                 proposed_plan = plan_result["plan"]
 
                 if proposed_plan:
 
-                    # Формируем расписание
-                    lines = ["Proposed schedule:"]
+                    lines = [
+                        agent_message(language, "schedule")
+                    ]
 
+                    # Выводим запланированные задачи
                     for item in proposed_plan:
                         lines.append(
                             f'{item["date"]} | '
@@ -714,14 +1036,17 @@ def run_agent(client, user_request, state=None):
                         )
 
                     # Показываем задачи, для которых не хватило времени
-                    for item in plan_result["unscheduled_tasks"]:
+                    for item in plan_result.get("unscheduled_tasks", []):
+
                         lines.append(
-                            f'Unscheduled: {item["title"]} '
-                            f'({item["remaining_minutes"]} minutes)'
+                            f'{localize(language, "Не запланировано", "Жоспарланбады", "Unscheduled")}: '
+                            f'{item["title"]} '
+                            f'({item["remaining_minutes"]} '
+                            f'{localize(language, "минут осталось", "минут қалды", "minutes remaining")})'
                         )
 
                     lines.append(
-                        "\nType 'yes' to save or 'no' to cancel."
+                        agent_message(language, "confirm")
                     )
 
                     answer = "\n".join(lines)
@@ -741,7 +1066,7 @@ def run_agent(client, user_request, state=None):
 
                     return answer
 
-            # Обрабатываем перенос расписания
+            # ПЕРЕНОС РАСПИСАНИЯ
             if (
                 tool_call.name == "reschedule_tasks"
                 and result["success"]
@@ -753,21 +1078,39 @@ def run_agent(client, user_request, state=None):
                 if not proposal["can_reschedule"]:
 
                     lines = [
-                        "Not enough free time to reschedule all tasks."
+                        localize(
+                            language,
+                            "Недостаточно свободного времени для переноса всех задач.",
+                            "Барлық тапсырмаларды ауыстыруға бос уақыт жеткіліксіз.",
+                            "Not enough free time to reschedule all tasks."
+                        )
                     ]
 
-                    for item in proposal["unscheduled_tasks"]:
+                    for item in proposal.get("unscheduled_tasks", []):
+
                         lines.append(
                             f'{item["title"]}: '
-                            f'{item["remaining_minutes"]} minutes remaining.'
+                            f'{item["remaining_minutes"]} '
+                            f'{localize(language, "минут осталось", "минут қалды", "minutes remaining")}.'
                         )
 
                     lines.append(
-                        "Please add more availability or "
-                        "extend the planning period."
+                        localize(
+                            language,
+                            "Добавьте свободное время или увеличьте период планирования.",
+                            "Бос уақыт қосыңыз немесе жоспарлау кезеңін ұзартыңыз.",
+                            "Please add more availability or extend the planning period."
+                        )
                     )
 
-                    lines.append("No changes were saved.")
+                    lines.append(
+                        localize(
+                            language,
+                            "Изменения не сохранены.",
+                            "Өзгерістер сақталған жоқ.",
+                            "No changes were saved."
+                        )
+                    )
 
                     answer = "\n".join(lines)
 
@@ -786,36 +1129,67 @@ def run_agent(client, user_request, state=None):
 
                     return answer
 
-                # Показываем новый занятый интервал
+                # Показываем новое занятое время
                 busy = proposal["busy_time"]
 
                 lines = [
-                    "Proposed schedule update:",
+                    localize(
+                        language,
+                        "Предлагаемое обновление расписания:",
+                        "Ұсынылған кесте жаңартуы:",
+                        "Proposed schedule update:"
+                    ),
                     "",
-                    "New busy time:",
+                    localize(
+                        language,
+                        "Новое занятое время:",
+                        "Жаңа бос емес уақыт:",
+                        "New busy time:"
+                    ),
                     f'{busy["date"]} | '
                     f'{busy["start_time"]}-{busy["end_time"]}'
                 ]
 
-                # Показываем конфликтующие блоки
-                if proposal["conflicts"]:
+                # Показываем конфликтующие задачи
+                if proposal.get("conflicts"):
 
-                    lines.append("\nConflicting schedule:")
+                    lines.append(
+                        "\n" + localize(
+                            language,
+                            "Конфликтующие задачи:",
+                            "Қақтығысатын тапсырмалар:",
+                            "Conflicting schedule:"
+                        )
+                    )
 
                     for row in proposal["conflicts"]:
                         lines.append(
-                            f'{row[2]} | '
-                            f'{row[3]}-{row[4]} | '
-                            f'Task ID: {row[1]}'
+                            f'{row[2]} | {row[3]}-{row[4]} | '
+                            f'{localize(language, "ID задачи", "Тапсырма ID", "Task ID")}: {row[1]}'
                         )
 
                 else:
-                    lines.append("\nNo schedule conflicts detected.")
+
+                    lines.append(
+                        "\n" + localize(
+                            language,
+                            "Конфликтов в расписании не обнаружено.",
+                            "Кестеде қайшылықтар анықталған жоқ.",
+                            "No schedule conflicts detected."
+                        )
+                    )
 
                 # Показываем новое расписание
-                if proposal["plan"]:
+                if proposal.get("plan"):
 
-                    lines.append("\nNew proposed schedule:")
+                    lines.append(
+                        "\n" + localize(
+                            language,
+                            "Новое предлагаемое расписание:",
+                            "Ұсынылған жаңа кесте:",
+                            "New proposed schedule:"
+                        )
+                    )
 
                     for item in proposal["plan"]:
                         lines.append(
@@ -825,7 +1199,7 @@ def run_agent(client, user_request, state=None):
                         )
 
                 lines.append(
-                    "\nType 'yes' to save or 'no' to cancel."
+                    agent_message(language, "confirm")
                 )
 
                 answer = "\n".join(lines)
@@ -835,7 +1209,6 @@ def run_agent(client, user_request, state=None):
                     "content": answer
                 })
 
-                # Сохраняем предложение до подтверждения
                 manage_agent_state(
                     state,
                     messages=messages,
@@ -846,7 +1219,7 @@ def run_agent(client, user_request, state=None):
 
                 return answer
 
-            # Обрабатываем перенос задачи на выбранное время
+            # ПЕРЕНОС ОТДЕЛЬНОЙ ЗАДАЧИ
             if (
                 tool_call.name == "move_task"
                 and result["success"]
@@ -858,18 +1231,33 @@ def run_agent(client, user_request, state=None):
                 new = proposal["new_schedule"]
 
                 lines = [
-                    "Proposed task rescheduling:",
+                    localize(
+                        language,
+                        "Предлагаемый перенос задачи:",
+                        "Тапсырманы ауыстыру ұсынысы:",
+                        "Proposed task rescheduling:"
+                    ),
                     "",
-                    f'Task ID: {proposal["task_id"]}',
+                    f'{localize(language, "ID задачи", "Тапсырма ID", "Task ID")}: {proposal["task_id"]}',
                     "",
-                    "Current schedule:",
+                    localize(
+                        language,
+                        "Текущее расписание:",
+                        "Қазіргі кесте:",
+                        "Current schedule:"
+                    ),
                     f'{old[2]} | {old[3]}-{old[4]}',
                     "",
-                    "New schedule:",
+                    localize(
+                        language,
+                        "Новое расписание:",
+                        "Жаңа кесте:",
+                        "New schedule:"
+                    ),
                     f'{new["date"]} | '
                     f'{new["start_time"]}-{new["end_time"]}',
                     "",
-                    "Type 'yes' to save or 'no' to cancel."
+                    agent_message(language, "confirm")
                 ]
 
                 answer = "\n".join(lines)
@@ -889,7 +1277,9 @@ def run_agent(client, user_request, state=None):
 
                 return answer
 
-# Запускаем AI Smart Personal Planner
+
+# ЗАПУСК ПРИЛОЖЕНИЯ ЧЕРЕЗ ТЕРМИНАЛ
+
 def main():
 
     load_dotenv()
@@ -902,35 +1292,81 @@ def main():
 
     client = OpenAI(api_key=api_key)
 
-    # Создаем базу данных
     create_database()
-
-    # Создаем начальное состояние агента
     state = manage_agent_state()
 
-    print("Welcome to AI Smart Personal Planner!")
-    print("Type 'exit' to close the planner.")
+    print("AI Smart Personal Planner")
+    print("Choose language / Выберите язык / Тілді таңдаңыз:")
+    print("1 - Русский")
+    print("2 - Қазақша")
+    print("3 - English")
 
-    # Продолжаем диалог до выхода пользователя
+    language_choice = input("Language [1/2/3]: ").strip()
+
+    language = {
+        "1": "Русский",
+        "2": "Қазақша",
+        "3": "English"
+    }.get(language_choice, "English")
+
+    print(
+        localize(
+            language,
+            "Введите exit для выхода.",
+            "Шығу үшін exit деп жазыңыз.",
+            "Type 'exit' to close the planner."
+        )
+    )
+
     while True:
 
-        user_request = input("\nWhat do you want to plan? ")
+        user_request = input(
+            "\n" + localize(
+                language,
+                "Что вы хотите запланировать? ",
+                "Нені жоспарлағыңыз келеді? ",
+                "What do you want to plan? "
+            )
+        )
 
-        if user_request.strip().lower() == "exit":
-            print("Goodbye!")
+        if user_request.strip().casefold() == "exit":
+            print(
+                localize(
+                    language,
+                    "До свидания!",
+                    "Сау болыңыз!",
+                    "Goodbye!"
+                )
+            )
             break
 
         if not user_request.strip():
-            print("Error: Request cannot be empty.")
+            print(
+                localize(
+                    language,
+                    "Запрос не может быть пустым.",
+                    "Сұрау бос болмауы керек.",
+                    "Request cannot be empty."
+                )
+            )
             continue
 
         answer = run_agent(
             client,
             user_request,
-            state
+            state,
+            language=language
         )
 
-        print("\nAI Response:")
+        print(
+            "\n" + localize(
+                language,
+                "Ответ AI:",
+                "AI жауабы:",
+                "AI Response:"
+            )
+        )
+
         print(answer)
 
 
